@@ -2,19 +2,21 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/geometry.dart';
 import '../core/theme.dart';
 import 'cad_painter.dart';
 import 'editor_controller.dart';
 
-enum _GestureMode { none, draw, move, navigate }
+enum _GestureMode { none, draw, move, handle, marquee, navigate }
 
 /// Área de desenho com os gestos do app:
-/// - um dedo, caneta ou mouse: desenha, seleciona e arrasta objetos;
+/// - um dedo, caneta ou mouse: desenha, seleciona, arrasta objetos e alças;
+/// - arrastar numa área vazia (ferramenta Seleção): caixa de seleção;
 /// - dois dedos: zoom e deslocamento da vista;
 /// - roda do mouse: zoom no ponto do cursor;
-/// - ferramenta Mover: arrasta a vista com um dedo ou mouse.
+/// - botão do meio do mouse ou ferramenta Mover: arrasta a vista.
 class CadCanvas extends StatefulWidget {
   const CadCanvas({super.key, required this.controller});
 
@@ -32,16 +34,61 @@ class _CadCanvasState extends State<CadCanvas> {
   int _lastPointerCount = 0;
   double _lastScale = 1;
 
+  // Posição onde o primeiro dedo/mouse encostou, antes do limite de arrasto.
+  Offset? _downPos;
+  int _pointers = 0;
+  int _downButtons = 0;
+  bool _middlePan = false;
+  bool _overHandle = false;
+
+  bool get _additive {
+    final k = HardwareKeyboard.instance;
+    return k.isShiftPressed || k.isControlPressed || k.isMetaPressed;
+  }
+
+  void _onPointerDown(PointerDownEvent e) {
+    _pointers++;
+    if (_pointers == 1) {
+      _downPos = e.localPosition;
+      _downButtons = e.buttons;
+      _middlePan = e.kind == PointerDeviceKind.mouse && e.buttons == kMiddleMouseButton;
+    }
+  }
+
+  void _onPointerMove(PointerMoveEvent e) {
+    if (_middlePan) _c.panBy(e.delta);
+  }
+
+  void _onPointerEnd(PointerEvent e) {
+    _pointers = math.max(0, _pointers - 1);
+    if (_pointers == 0) _middlePan = false;
+  }
+
+  bool get _primaryOnly => _downButtons == kPrimaryButton || _downButtons == 0;
+
   void _onTapUp(TapUpDetails details) {
-    if (_c.tool != Tool.select) return;
+    if (_c.tool != Tool.select || !_primaryOnly) return;
     final hit = _c.hitAt(_c.toWorld(details.localPosition));
-    _c.select(hit?.id);
+    if (hit == null) {
+      if (!_additive) _c.clearSelection();
+    } else if (_additive) {
+      _c.toggleSelect(hit.id);
+    } else {
+      _c.select(hit.id);
+    }
   }
 
   void _onScaleStart(ScaleStartDetails details) {
     _lastPointerCount = details.pointerCount;
     _lastScale = 1;
-    final world = _c.toWorld(details.localFocalPoint);
+    if (_middlePan || !_primaryOnly) {
+      _mode = _GestureMode.none;
+      return;
+    }
+
+    final focal = details.localFocalPoint;
+    final down = _downPos ?? focal;
+    final world = _c.toWorld(down);
 
     if (details.pointerCount > 1) {
       _mode = _GestureMode.navigate;
@@ -50,28 +97,60 @@ class _CadCanvasState extends State<CadCanvas> {
 
     switch (_c.tool) {
       case Tool.select:
+        final handle = _c.handleAt(world);
+        if (handle != null) {
+          _c.beginHandleDrag(handle);
+          _mode = _GestureMode.handle;
+          _c.dragHandle(_c.toWorld(focal));
+          return;
+        }
         final hit = _c.hitAt(world);
         if (hit != null) {
-          _c.select(hit.id);
+          if (!_c.isSelected(hit.id)) {
+            if (_additive) {
+              _c.toggleSelect(hit.id);
+            } else {
+              _c.select(hit.id);
+            }
+          }
           _c.beginMove();
           _mode = _GestureMode.move;
+          final lead = focal - down;
+          if (lead != Offset.zero) {
+            _c.moveSelected(Vec2(lead.dx / _c.scale, lead.dy / _c.scale));
+          }
         } else {
-          _mode = _GestureMode.navigate; // arrastar o fundo move a vista
+          _c.startMarquee(world, additive: _additive);
+          _c.updateMarquee(_c.toWorld(focal));
+          _mode = _GestureMode.marquee;
         }
       case Tool.line || Tool.rect || Tool.circle:
         _c.startDraw(world);
+        _c.updateDraw(_c.toWorld(focal));
         _mode = _GestureMode.draw;
       case Tool.pan:
         _mode = _GestureMode.navigate;
     }
   }
 
+  void _cancelCurrent() {
+    switch (_mode) {
+      case _GestureMode.draw:
+        _c.cancelDraw();
+      case _GestureMode.move || _GestureMode.handle:
+        _c.endMove();
+      case _GestureMode.marquee:
+        _c.endMarquee();
+      case _GestureMode.navigate || _GestureMode.none:
+        break;
+    }
+  }
+
   void _onScaleUpdate(ScaleUpdateDetails details) {
-    // Um segundo dedo encosta: cancela o desenho e passa a navegar.
+    // Um segundo dedo encosta: cancela o que estava em andamento e navega.
     if (details.pointerCount != _lastPointerCount) {
       if (details.pointerCount > 1) {
-        if (_mode == _GestureMode.draw) _c.cancelDraw();
-        if (_mode == _GestureMode.move) _c.endMove();
+        _cancelCurrent();
         _mode = _GestureMode.navigate;
       }
       _lastPointerCount = details.pointerCount;
@@ -84,6 +163,10 @@ class _CadCanvasState extends State<CadCanvas> {
       case _GestureMode.move:
         final d = details.focalPointDelta;
         _c.moveSelected(Vec2(d.dx / _c.scale, d.dy / _c.scale));
+      case _GestureMode.handle:
+        _c.dragHandle(_c.toWorld(details.localFocalPoint));
+      case _GestureMode.marquee:
+        _c.updateMarquee(_c.toWorld(details.localFocalPoint));
       case _GestureMode.navigate:
         _c.panBy(details.focalPointDelta);
         if (details.pointerCount > 1 && _lastScale != 0) {
@@ -100,8 +183,10 @@ class _CadCanvasState extends State<CadCanvas> {
     switch (_mode) {
       case _GestureMode.draw:
         _c.endDraw();
-      case _GestureMode.move:
+      case _GestureMode.move || _GestureMode.handle:
         _c.endMove();
+      case _GestureMode.marquee:
+        _c.endMarquee();
       case _GestureMode.navigate || _GestureMode.none:
         break;
     }
@@ -116,8 +201,15 @@ class _CadCanvasState extends State<CadCanvas> {
     });
   }
 
+  void _onHover(PointerHoverEvent e) {
+    final world = _c.toWorld(e.localPosition);
+    _c.setCursor(world);
+    final over = _c.tool == Tool.select && _c.handleAt(world) != null;
+    if (over != _overHandle) setState(() => _overHandle = over);
+  }
+
   MouseCursor get _cursor => switch (_c.tool) {
-        Tool.select => SystemMouseCursors.basic,
+        Tool.select => _overHandle ? SystemMouseCursors.precise : SystemMouseCursors.basic,
         Tool.pan => SystemMouseCursors.grab,
         _ => SystemMouseCursors.precise,
       };
@@ -138,10 +230,14 @@ class _CadCanvasState extends State<CadCanvas> {
         return ListenableBuilder(
           listenable: _c,
           builder: (context, _) => Listener(
+            onPointerDown: _onPointerDown,
+            onPointerMove: _onPointerMove,
+            onPointerUp: _onPointerEnd,
+            onPointerCancel: _onPointerEnd,
             onPointerSignal: _onPointerSignal,
             child: MouseRegion(
               cursor: _cursor,
-              onHover: (e) => _c.setCursor(_c.toWorld(e.localPosition)),
+              onHover: _onHover,
               onExit: (_) => _c.setCursor(null),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,

@@ -10,6 +10,7 @@ import '../l10n/app_localizations.dart';
 import 'adaptive.dart';
 import 'dialogs.dart';
 import 'labels.dart';
+import 'shortcuts_page.dart';
 import 'thumbnail.dart';
 
 /// Tela inicial: novo desenho, abrir arquivo, modelos e desenhos recentes.
@@ -136,6 +137,11 @@ class _Sidebar extends StatelessWidget {
             onTap: () => showHelpDialog(context),
           ),
           _FooterButton(
+            icon: Icons.keyboard_outlined,
+            label: l.shortcuts,
+            onTap: () => showShortcutsPage(context),
+          ),
+          _FooterButton(
             icon: Icons.settings_outlined,
             label: l.settings,
             onTap: () => showSettingsDialog(context),
@@ -191,6 +197,11 @@ class _PortraitHeader extends StatelessWidget {
                 tooltip: l.help,
                 icon: const Icon(Icons.help_outline),
                 onPressed: () => showHelpDialog(context),
+              ),
+              IconButton(
+                tooltip: l.shortcuts,
+                icon: const Icon(Icons.keyboard_outlined),
+                onPressed: () => showShortcutsPage(context),
               ),
               IconButton(
                 tooltip: l.settings,

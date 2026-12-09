@@ -1,6 +1,5 @@
 {
   "@@locale": "es",
-
   "newDrawing": "Nuevo dibujo",
   "openFile": "Abrir archivo",
   "openFileFormats": ".skcad, DXF, SVG",
@@ -11,7 +10,6 @@
   "noResults": "No se encontraron dibujos.",
   "emptyTitle": "Empieza tu primer dibujo",
   "emptyBody": "Crea un dibujo nuevo o abre un archivo de tu dispositivo.",
-
   "templateBlank": "En blanco",
   "templatePlan": "Planta",
   "templatePart": "Pieza mecánica",
@@ -20,7 +18,6 @@
   "unitLabel": "Unidad",
   "workArea": "Área de trabajo",
   "areaUnlimited": "Ilimitada",
-
   "create": "Crear",
   "cancel": "Cancelar",
   "pin": "Fijar arriba",
@@ -35,23 +32,28 @@
   "deleteBody": "{name} se quitará de este dispositivo.",
   "@deleteBody": {
     "placeholders": {
-      "name": {"type": "String"}
+      "name": {
+        "type": "String"
+      }
     }
   },
   "copyName": "{name}-copia",
   "@copyName": {
     "placeholders": {
-      "name": {"type": "String"}
+      "name": {
+        "type": "String"
+      }
     }
   },
   "untitledName": "sin-titulo-{n}",
   "@untitledName": {
     "placeholders": {
-      "n": {"type": "int"}
+      "n": {
+        "type": "int"
+      }
     }
   },
   "moreOptions": "Más opciones",
-
   "settings": "Ajustes",
   "language": "Idioma",
   "defaultUnit": "Unidad predeterminada",
@@ -60,7 +62,6 @@
   "themeDark": "Oscuro",
   "themeSystem": "Sistema",
   "done": "Listo",
-
   "help": "Ayuda",
   "helpTitle": "Ayuda rápida",
   "helpTouch": "Dos dedos: zoom y mover",
@@ -68,20 +69,17 @@
   "helpMouse": "Ratón: rueda para zoom y herramienta Mover para navegar",
   "helpUndo": "Ctrl o Cmd + Z: deshacer",
   "close": "Cerrar",
-
   "back": "Volver",
   "undo": "Deshacer",
   "redo": "Rehacer",
   "zoomIn": "Acercar",
   "zoomOut": "Alejar",
   "fitView": "Ajustar a la pantalla",
-
   "toolSelect": "Selección",
   "toolLine": "Línea",
   "toolRectangle": "Rectángulo",
   "toolCircle": "Círculo",
   "toolPan": "Mover vista",
-
   "properties": "Propiedades",
   "layers": "Capas",
   "panel": "Propiedades y capas",
@@ -89,7 +87,7 @@
   "layerFurniture": "Mobiliario",
   "layerDimensions": "Cotas",
   "snapGrid": "Cuadrícula",
-  "snapEndpoint": "Punto final",
+  "snapEndpoint": "Extremos y esquinas",
   "snapOrtho": "Ortogonal",
   "noSelection": "Ningún objeto seleccionado.",
   "shapeLine": "Línea",
@@ -97,5 +95,94 @@
   "shapeCircle": "Círculo",
   "width": "Ancho",
   "height": "Alto",
-  "deleteSelection": "Eliminar selección"
+  "deleteSelection": "Eliminar selección",
+  "snapPoints": "Puntos",
+  "snapOptions": "Opciones de snap",
+  "snapMidpoint": "Puntos medios",
+  "snapCenter": "Centros",
+  "snapIntersection": "Intersecciones",
+  "snapDistance": "Distancia de captura",
+  "gridSpacing": "Espaciado de la cuadrícula",
+  "gridAuto": "Automático",
+  "showRulers": "Mostrar reglas",
+  "rulers": "Reglas",
+  "layerAdd": "Añadir capa",
+  "layerRemove": "Eliminar capa activa",
+  "layerRename": "Renombrar capa",
+  "layerColor": "Color de la capa",
+  "layerLastOne": "El dibujo necesita al menos una capa.",
+  "layerDefaultName": "Capa {n}",
+  "@layerDefaultName": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "layerDeleteTitle": "¿Eliminar capa?",
+  "layerDeleteBody": "{name} y los {count} objetos que contiene se eliminarán.",
+  "@layerDeleteBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "multiSelected": "{count} objetos seleccionados",
+  "@multiSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "length": "Longitud",
+  "angle": "Ángulo",
+  "centerX": "Centro X",
+  "centerY": "Centro Y",
+  "radius": "Radio",
+  "diameter": "Diámetro",
+  "style": "Estilo",
+  "lineColor": "Color",
+  "lineWidth": "Grosor",
+  "lineStyle": "Tipo de línea",
+  "dashSolid": "Continua",
+  "dashDashed": "Discontinua",
+  "dashDotted": "Punteada",
+  "colorAuto": "Automático",
+  "colorAutoLayer": "Automático (color de la capa)",
+  "colorCustom": "Personalizado…",
+  "colorHex": "Código hexadecimal",
+  "colorInvalid": "Usa el formato #RRGGBB.",
+  "apply": "Aplicar",
+  "shortcuts": "Atajos de teclado",
+  "shortcutsHint": "Cada acción admite varios atajos. Usa + para añadir y x para quitar.",
+  "shortcutAdd": "Añadir atajo",
+  "shortcutRestore": "Restaurar predeterminado",
+  "shortcutRestoreAll": "Restaurar todos",
+  "shortcutNone": "Sin atajo",
+  "shortcutPress": "Pulsa la combinación de teclas…",
+  "shortcutConflict": "Ya se usa en “{action}”. Al reemplazar, se quita de allí.",
+  "@shortcutConflict": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "shortcutAlready": "Esta acción ya usa ese atajo.",
+  "shortcutReplace": "Reemplazar",
+  "shortcutGroupTools": "Herramientas",
+  "shortcutGroupEdit": "Edición",
+  "shortcutGroupView": "Vista",
+  "shortcutGroupSnap": "Captura",
+  "actionSelectAll": "Seleccionar todo",
+  "actionClearSelection": "Borrar selección",
+  "actionToggleRulers": "Mostrar u ocultar reglas",
+  "actionToggleGrid": "Activar o desactivar cuadrícula",
+  "actionTogglePoints": "Activar o desactivar puntos",
+  "actionToggleOrtho": "Activar o desactivar ortogonal"
 }

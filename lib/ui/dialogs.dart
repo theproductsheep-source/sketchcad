@@ -9,6 +9,7 @@ import '../core/units.dart';
 import '../editor/editor_page.dart';
 import '../l10n/app_localizations.dart';
 import 'labels.dart';
+import 'shortcuts_page.dart';
 
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
@@ -141,6 +142,7 @@ class _NewDrawingDialogState extends State<_NewDrawingDialog> {
 
 /// Idioma, unidade padrão e tema. Usado na tela inicial e no editor.
 Future<void> showSettingsDialog(BuildContext context) {
+  final parent = context;
   final settings = AppScope.of(context).settings;
   return showDialog<void>(
     context: context,
@@ -190,6 +192,18 @@ Future<void> showSettingsDialog(BuildContext context) {
                 ],
                 selected: {settings.themeMode},
                 onSelectionChanged: (s) => settings.setThemeMode(s.first),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  showShortcutsPage(parent);
+                },
+                icon: const Icon(Icons.keyboard_outlined, size: 20),
+                label: Text(l.shortcuts),
               ),
             ),
           ]),

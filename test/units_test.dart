@@ -28,6 +28,23 @@ void main() {
       expect(LengthUnit.cm.parse('abc', 'pt'), isNull);
     });
 
+    test('aceita vírgula ou ponto decimal ao digitar', () {
+      expect(LengthUnit.parseNumber('6,59'), closeTo(6.59, 1e-9));
+      expect(LengthUnit.parseNumber('6.59'), closeTo(6.59, 1e-9));
+      expect(LengthUnit.parseNumber('1.234,5'), closeTo(1234.5, 1e-9));
+      expect(LengthUnit.parseNumber('1,234.5'), closeTo(1234.5, 1e-9));
+      expect(LengthUnit.parseNumber(' -12 '), -12);
+      expect(LengthUnit.parseNumber(''), isNull);
+      expect(LengthUnit.parseNumber('1,2,3x'), isNull);
+    });
+
+    test('campo de edição: sem milhar e com uma casa a mais', () {
+      expect(LengthUnit.mm.formatPlain(1900, 'pt'), '1900,0');
+      expect(LengthUnit.cm.formatPlain(1905, 'en'), '190.50');
+      expect(LengthUnit.m.formatPlain(1900, 'es'), '1,900');
+      expect(LengthUnit.m.formatPlain(-0.0001, 'pt'), '0,000');
+    });
+
     test('fromName cai em cm para valores desconhecidos', () {
       expect(LengthUnit.fromName('m'), LengthUnit.m);
       expect(LengthUnit.fromName('xyz'), LengthUnit.cm);

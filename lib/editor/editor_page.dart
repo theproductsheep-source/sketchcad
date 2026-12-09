@@ -5,11 +5,14 @@ import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../core/library.dart';
+import '../core/settings.dart';
+import '../core/shortcuts.dart';
 import '../core/theme.dart';
 import '../ui/adaptive.dart';
 import 'cad_canvas.dart';
 import 'editor_controller.dart';
 import 'editor_widgets.dart';
+import 'rulers.dart';
 import 'side_panel.dart';
 
 /// Editor de desenho. Layouts:
@@ -31,17 +34,98 @@ class _EditorPageState extends State<EditorPage> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   EditorController? _controller;
   LibraryController? _library;
+  SettingsController? _settings;
   Timer? _saveTimer;
   bool _dirty = false;
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_controller != null) return;
-    _library = AppScope.of(context).library;
+    final scope = AppScope.of(context);
+    _library = scope.library;
+    _settings = scope.settings;
     final doc = _library!.loadDocument(widget.documentId);
     if (doc != null) {
-      _controller = EditorController(doc, onChanged: _scheduleSave);
+      _controller = EditorController(
+        doc,
+        onChanged: _scheduleSave,
+        onPrefsChanged: _savePrefs,
+      )..applyPrefs(scope.settings.editorPrefs);
+    }
+  }
+
+  void _savePrefs() {
+    final controller = _controller;
+    if (controller != null) _settings?.saveEditorPrefs(controller.prefsToJson());
+  }
+
+  /// Atalhos de teclado configuráveis. Só agem quando o editor é a tela da
+  /// frente e o foco não está num campo de texto.
+  bool _onKey(KeyEvent event) {
+    if (event is KeyUpEvent) return false;
+    final controller = _controller;
+    final settings = _settings;
+    if (controller == null || settings == null || !mounted) return false;
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext != null &&
+        (focusContext.widget is EditableText ||
+            focusContext.findAncestorWidgetOfExactType<EditableText>() != null)) {
+      return false;
+    }
+
+    final combo = KeyCombo.fromEvent(event);
+    if (combo == null) return false;
+    final action = settings.shortcuts.actionFor(combo);
+    if (action == null) return false;
+    _perform(action, controller);
+    return true;
+  }
+
+  void _perform(AppAction action, EditorController c) {
+    switch (action) {
+      case AppAction.toolSelect:
+        c.setTool(Tool.select);
+      case AppAction.toolLine:
+        c.setTool(Tool.line);
+      case AppAction.toolRect:
+        c.setTool(Tool.rect);
+      case AppAction.toolCircle:
+        c.setTool(Tool.circle);
+      case AppAction.toolPan:
+        c.setTool(Tool.pan);
+      case AppAction.undo:
+        c.undo();
+      case AppAction.redo:
+        c.redo();
+      case AppAction.deleteSelection:
+        c.deleteSelected();
+      case AppAction.selectAll:
+        c.selectAll();
+      case AppAction.clearSelection:
+        c.clearSelection();
+      case AppAction.zoomIn:
+        c.zoomBy(1.25);
+      case AppAction.zoomOut:
+        c.zoomBy(0.8);
+      case AppAction.fitView:
+        c.fit(c.viewSize);
+      case AppAction.toggleRulers:
+        c.toggleRulers();
+      case AppAction.toggleGrid:
+        c.toggleSnapGrid();
+      case AppAction.togglePoints:
+        c.toggleSnapPoints();
+      case AppAction.toggleOrtho:
+        c.toggleOrtho();
     }
   }
 
@@ -61,6 +145,7 @@ class _EditorPageState extends State<EditorPage> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     // Não notifica ouvintes durante o descarte da árvore de widgets.
     _saveNow(notify: false);
     _controller?.dispose();
@@ -87,30 +172,24 @@ class _EditorPageState extends State<EditorPage> {
           final formFactor = formFactorOf(box.biggest);
           final isDesktop = formFactor == FormFactor.desktop;
 
-          return CallbackShortcuts(
-            bindings: _shortcuts(controller),
-            child: Focus(
-              autofocus: true,
-              child: Scaffold(
-                key: _scaffoldKey,
-                endDrawer: isDesktop
-                    ? null
-                    : Drawer(
-                        width: 300,
-                        child: SafeArea(child: SidePanel(controller: controller)),
-                      ),
-                body: SafeArea(
-                  child: Column(
-                    children: [
-                      EditorTopBar(
-                        controller: controller,
-                        showPanelButton: !isDesktop,
-                        onPanel: () => _scaffoldKey.currentState?.openEndDrawer(),
-                      ),
-                      Expanded(child: _body(context, controller, formFactor)),
-                    ],
+          return Scaffold(
+            key: _scaffoldKey,
+            endDrawer: isDesktop
+                ? null
+                : Drawer(
+                    width: 300,
+                    child: SafeArea(child: SidePanel(controller: controller)),
                   ),
-                ),
+            body: SafeArea(
+              child: Column(
+                children: [
+                  EditorTopBar(
+                    controller: controller,
+                    showPanelButton: !isDesktop,
+                    onPanel: () => _scaffoldKey.currentState?.openEndDrawer(),
+                  ),
+                  Expanded(child: _body(context, controller, formFactor)),
+                ],
               ),
             ),
           );
@@ -130,7 +209,12 @@ class _EditorPageState extends State<EditorPage> {
                 children: [
                   ToolPalette(controller: controller, horizontal: false),
                   const VerticalDivider(width: 1),
-                  Expanded(child: CadCanvas(controller: controller)),
+                  Expanded(
+                    child: RulerFrame(
+                      controller: controller,
+                      child: CadCanvas(controller: controller),
+                    ),
+                  ),
                   const VerticalDivider(width: 1),
                   SizedBox(width: 260, child: SidePanel(controller: controller)),
                 ],
@@ -162,7 +246,9 @@ class _EditorPageState extends State<EditorPage> {
   /// Canvas com os controles flutuantes usados no celular.
   Widget _phoneCanvas(BuildContext context, EditorController controller) {
     final c = CadColors.of(context);
-    return Stack(
+    return RulerFrame(
+      controller: controller,
+      child: Stack(
       children: [
         Positioned.fill(child: CadCanvas(controller: controller)),
         Positioned(
@@ -211,22 +297,7 @@ class _EditorPageState extends State<EditorPage> {
           child: ZoomControls(controller: controller, vertical: true),
         ),
       ],
+      ),
     );
   }
-
-  Map<ShortcutActivator, VoidCallback> _shortcuts(EditorController c) => {
-        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): c.undo,
-        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true): c.undo,
-        const SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true): c.redo,
-        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true): c.redo,
-        const SingleActivator(LogicalKeyboardKey.keyY, control: true): c.redo,
-        const SingleActivator(LogicalKeyboardKey.delete): c.deleteSelected,
-        const SingleActivator(LogicalKeyboardKey.backspace): c.deleteSelected,
-        const SingleActivator(LogicalKeyboardKey.keyV): () => c.setTool(Tool.select),
-        const SingleActivator(LogicalKeyboardKey.keyL): () => c.setTool(Tool.line),
-        const SingleActivator(LogicalKeyboardKey.keyR): () => c.setTool(Tool.rect),
-        const SingleActivator(LogicalKeyboardKey.keyC): () => c.setTool(Tool.circle),
-        const SingleActivator(LogicalKeyboardKey.keyH): () => c.setTool(Tool.pan),
-        const SingleActivator(LogicalKeyboardKey.escape): () => c.select(null),
-      };
 }

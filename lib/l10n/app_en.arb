@@ -1,6 +1,5 @@
 {
   "@@locale": "en",
-
   "newDrawing": "New drawing",
   "openFile": "Open file",
   "openFileFormats": ".skcad, DXF, SVG",
@@ -11,7 +10,6 @@
   "noResults": "No drawings found.",
   "emptyTitle": "Start your first drawing",
   "emptyBody": "Create a new drawing or open a file from your device.",
-
   "templateBlank": "Blank",
   "templatePlan": "Floor plan",
   "templatePart": "Mechanical part",
@@ -20,7 +18,6 @@
   "unitLabel": "Unit",
   "workArea": "Work area",
   "areaUnlimited": "Unlimited",
-
   "create": "Create",
   "cancel": "Cancel",
   "pin": "Pin to top",
@@ -35,23 +32,28 @@
   "deleteBody": "{name} will be removed from this device.",
   "@deleteBody": {
     "placeholders": {
-      "name": {"type": "String"}
+      "name": {
+        "type": "String"
+      }
     }
   },
   "copyName": "{name}-copy",
   "@copyName": {
     "placeholders": {
-      "name": {"type": "String"}
+      "name": {
+        "type": "String"
+      }
     }
   },
   "untitledName": "untitled-{n}",
   "@untitledName": {
     "placeholders": {
-      "n": {"type": "int"}
+      "n": {
+        "type": "int"
+      }
     }
   },
   "moreOptions": "More options",
-
   "settings": "Settings",
   "language": "Language",
   "defaultUnit": "Default unit",
@@ -60,7 +62,6 @@
   "themeDark": "Dark",
   "themeSystem": "System",
   "done": "Done",
-
   "help": "Help",
   "helpTitle": "Quick help",
   "helpTouch": "Two fingers: zoom and pan",
@@ -68,20 +69,17 @@
   "helpMouse": "Mouse: wheel to zoom, Pan tool to navigate",
   "helpUndo": "Ctrl or Cmd + Z: undo",
   "close": "Close",
-
   "back": "Back",
   "undo": "Undo",
   "redo": "Redo",
   "zoomIn": "Zoom in",
   "zoomOut": "Zoom out",
   "fitView": "Fit to screen",
-
   "toolSelect": "Select",
   "toolLine": "Line",
   "toolRectangle": "Rectangle",
   "toolCircle": "Circle",
   "toolPan": "Pan view",
-
   "properties": "Properties",
   "layers": "Layers",
   "panel": "Properties and layers",
@@ -89,7 +87,7 @@
   "layerFurniture": "Furniture",
   "layerDimensions": "Dimensions",
   "snapGrid": "Grid",
-  "snapEndpoint": "Endpoint",
+  "snapEndpoint": "Endpoints and corners",
   "snapOrtho": "Ortho",
   "noSelection": "No object selected.",
   "shapeLine": "Line",
@@ -97,5 +95,94 @@
   "shapeCircle": "Circle",
   "width": "Width",
   "height": "Height",
-  "deleteSelection": "Delete selection"
+  "deleteSelection": "Delete selection",
+  "snapPoints": "Points",
+  "snapOptions": "Snap options",
+  "snapMidpoint": "Midpoints",
+  "snapCenter": "Centers",
+  "snapIntersection": "Intersections",
+  "snapDistance": "Snap distance",
+  "gridSpacing": "Grid spacing",
+  "gridAuto": "Automatic",
+  "showRulers": "Show rulers",
+  "rulers": "Rulers",
+  "layerAdd": "Add layer",
+  "layerRemove": "Delete active layer",
+  "layerRename": "Rename layer",
+  "layerColor": "Layer color",
+  "layerLastOne": "A drawing needs at least one layer.",
+  "layerDefaultName": "Layer {n}",
+  "@layerDefaultName": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "layerDeleteTitle": "Delete layer?",
+  "layerDeleteBody": "{name} and its {count} objects will be deleted.",
+  "@layerDeleteBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "multiSelected": "{count} objects selected",
+  "@multiSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "length": "Length",
+  "angle": "Angle",
+  "centerX": "Center X",
+  "centerY": "Center Y",
+  "radius": "Radius",
+  "diameter": "Diameter",
+  "style": "Style",
+  "lineColor": "Color",
+  "lineWidth": "Line weight",
+  "lineStyle": "Line type",
+  "dashSolid": "Solid",
+  "dashDashed": "Dashed",
+  "dashDotted": "Dotted",
+  "colorAuto": "Automatic",
+  "colorAutoLayer": "Automatic (layer color)",
+  "colorCustom": "Custom…",
+  "colorHex": "Hex code",
+  "colorInvalid": "Use the format #RRGGBB.",
+  "apply": "Apply",
+  "shortcuts": "Keyboard shortcuts",
+  "shortcutsHint": "Each action accepts several shortcuts. Use + to add one and x to remove it.",
+  "shortcutAdd": "Add shortcut",
+  "shortcutRestore": "Restore default",
+  "shortcutRestoreAll": "Restore all",
+  "shortcutNone": "No shortcut",
+  "shortcutPress": "Press the key combination…",
+  "shortcutConflict": "Already used by “{action}”. Replacing removes it from there.",
+  "@shortcutConflict": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "shortcutAlready": "This action already uses that shortcut.",
+  "shortcutReplace": "Replace",
+  "shortcutGroupTools": "Tools",
+  "shortcutGroupEdit": "Edit",
+  "shortcutGroupView": "View",
+  "shortcutGroupSnap": "Snapping",
+  "actionSelectAll": "Select all",
+  "actionClearSelection": "Clear selection",
+  "actionToggleRulers": "Show or hide rulers",
+  "actionToggleGrid": "Toggle grid snap",
+  "actionTogglePoints": "Toggle point snap",
+  "actionToggleOrtho": "Toggle ortho"
 }

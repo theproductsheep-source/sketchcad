@@ -44,14 +44,39 @@ enum LengthUnit {
   /// Número com o símbolo da unidade, por exemplo "190,0 cm".
   String format(double mm, String locale) => '${formatNumber(mm, locale)} $symbol';
 
+  /// Número para campos de edição: sem separador de milhar, com
+  /// [extraDecimals] casas a mais que a exibição normal.
+  String formatPlain(double mm, String locale, {int extraDecimals = 1}) {
+    var value = fromMm(mm);
+    final digits = decimals + extraDecimals;
+    final epsilon = 0.5 / math.pow(10, digits);
+    if (value.abs() < epsilon) value = 0;
+    return NumberFormat.decimalPatternDigits(locale: locale, decimalDigits: digits)
+        .turnOffGrouping()
+        .format(value);
+  }
+
   /// Converte um texto digitado nesta unidade para milímetros.
   double? parse(String text, String locale) {
-    try {
-      final number = NumberFormat.decimalPattern(locale).parse(text.trim());
-      return toMm(number.toDouble());
-    } on FormatException {
-      return null;
+    final value = parseNumber(text);
+    return value == null ? null : toMm(value);
+  }
+
+  /// Lê um número digitado com vírgula ou ponto decimal. Quando aparecem os
+  /// dois, o último é o decimal ("1.234,5" e "1,234.5" valem 1234,5).
+  static double? parseNumber(String text) {
+    var t = text.trim().replaceAll(RegExp(r'\s'), '');
+    if (t.isEmpty) return null;
+    final comma = t.lastIndexOf(',');
+    final dot = t.lastIndexOf('.');
+    if (comma >= 0 && dot >= 0) {
+      t = comma > dot ? t.replaceAll('.', '').replaceAll(',', '.') : t.replaceAll(',', '');
+    } else if (comma >= 0) {
+      t = t.replaceAll(',', '.');
     }
+    final value = double.tryParse(t);
+    if (value == null || value.isNaN || value.isInfinite) return null;
+    return value;
   }
 
   static LengthUnit fromName(String? name) => LengthUnit.values.firstWhere(

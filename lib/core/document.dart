@@ -60,8 +60,40 @@ enum TemplateKind {
   }
 }
 
-/// Um desenho: objetos, unidade de exibição, área de trabalho e visibilidade
-/// das camadas. É salvo como JSON (formato nativo `.skcad`).
+/// Uma camada do desenho. Os três primeiros nomes ("Paredes", "Mobiliário",
+/// "Cotas") vêm das traduções enquanto [name] for nulo.
+class Layer {
+  Layer({this.name, this.builtin, this.color, this.visible = true});
+
+  /// Nome digitado pelo usuário; nulo usa o nome padrão.
+  String? name;
+
+  /// 0, 1 ou 2 para as camadas originais; nulo para as criadas depois.
+  final int? builtin;
+
+  /// Cor ARGB do traço; nula usa a cor do tema.
+  int? color;
+  bool visible;
+
+  Layer copy() => Layer(name: name, builtin: builtin, color: color, visible: visible);
+
+  Map<String, dynamic> toJson() => {
+        if (name != null) 'name': name,
+        if (builtin != null) 'builtin': builtin,
+        if (color != null) 'color': color,
+        'visible': visible,
+      };
+
+  factory Layer.fromJson(Map<String, dynamic> json) => Layer(
+        name: json['name'] as String?,
+        builtin: (json['builtin'] as num?)?.toInt(),
+        color: (json['color'] as num?)?.toInt(),
+        visible: json['visible'] as bool? ?? true,
+      );
+}
+
+/// Um desenho: objetos, unidade de exibição, área de trabalho e camadas.
+/// É salvo como JSON (formato nativo `.skcad`).
 class SketchDocument {
   SketchDocument({
     required this.id,
@@ -69,32 +101,30 @@ class SketchDocument {
     required this.unit,
     this.page = PageSize.unlimited,
     List<Shape>? shapes,
-    List<bool>? layerVisible,
+    List<Layer>? layers,
   })  : shapes = shapes ?? [],
-        layerVisible = _normalizeLayers(layerVisible);
+        layers = (layers == null || layers.isEmpty) ? defaultLayers() : layers;
 
-  static const layerCount = 3;
-  static const formatVersion = 1;
+  static const formatVersion = 2;
 
   final String id;
   String name;
   LengthUnit unit;
   PageSize page;
   List<Shape> shapes;
-  List<bool> layerVisible;
+  List<Layer> layers;
 
-  static List<bool> _normalizeLayers(List<bool>? v) {
-    final out = List<bool>.filled(layerCount, true);
-    if (v != null) {
-      for (var i = 0; i < layerCount && i < v.length; i++) {
-        out[i] = v[i];
-      }
-    }
-    return out;
-  }
+  static List<Layer> defaultLayers() => [
+        Layer(builtin: 0),
+        Layer(builtin: 1),
+        Layer(builtin: 2),
+      ];
 
-  Iterable<Shape> get visibleShapes =>
-      shapes.where((s) => s.layer >= 0 && s.layer < layerCount && layerVisible[s.layer]);
+  int get layerCount => layers.length;
+
+  bool isLayerVisible(int index) => index >= 0 && index < layers.length && layers[index].visible;
+
+  Iterable<Shape> get visibleShapes => shapes.where((s) => isLayerVisible(s.layer));
 
   /// Caixa envolvente de todos os objetos visíveis, ou null se não houver.
   BBox? get contentBounds {
@@ -105,24 +135,61 @@ class SketchDocument {
     return box;
   }
 
+  /// Quantos objetos estão na camada [index].
+  int shapesOnLayer(int index) => shapes.where((s) => s.layer == index).length;
+
+  /// Cria uma camada no fim da lista e devolve o índice dela.
+  int addLayer({String? name}) {
+    layers = [...layers, Layer(name: name)];
+    return layers.length - 1;
+  }
+
+  /// Remove a camada [index] e os objetos dela; as camadas seguintes sobem
+  /// uma posição. Não remove a última camada que sobrou.
+  bool removeLayer(int index) {
+    if (layers.length <= 1 || index < 0 || index >= layers.length) return false;
+    shapes = [
+      for (final s in shapes)
+        if (s.layer != index) s.layer > index ? s.onLayer(s.layer - 1) : s,
+    ];
+    layers = [
+      for (var i = 0; i < layers.length; i++)
+        if (i != index) layers[i],
+    ];
+    return true;
+  }
+
   Map<String, dynamic> toJson() => {
         'version': formatVersion,
         'id': id,
         'name': name,
         'unit': unit.name,
         'page': page.name,
-        'layers': layerVisible,
+        'layers': layers.map((l) => l.toJson()).toList(),
         'shapes': shapes.map((s) => s.toJson()).toList(),
       };
 
-  factory SketchDocument.fromJson(Map<String, dynamic> json) => SketchDocument(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        unit: LengthUnit.fromName(json['unit'] as String?),
-        page: PageSize.fromName(json['page'] as String?),
-        layerVisible: (json['layers'] as List?)?.cast<bool>(),
-        shapes: ((json['shapes'] as List?) ?? const [])
-            .map((e) => Shape.fromJson((e as Map).cast<String, dynamic>()))
-            .toList(),
-      );
+  factory SketchDocument.fromJson(Map<String, dynamic> json) {
+    // Versão 1 guardava só a visibilidade (lista de booleanos) das 3 camadas.
+    final rawLayers = (json['layers'] as List?) ?? const [];
+    final layers = <Layer>[];
+    for (var i = 0; i < rawLayers.length; i++) {
+      final item = rawLayers[i];
+      if (item is bool) {
+        layers.add(Layer(builtin: i < 3 ? i : null, visible: item));
+      } else if (item is Map) {
+        layers.add(Layer.fromJson(item.cast<String, dynamic>()));
+      }
+    }
+    return SketchDocument(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      unit: LengthUnit.fromName(json['unit'] as String?),
+      page: PageSize.fromName(json['page'] as String?),
+      layers: layers,
+      shapes: ((json['shapes'] as List?) ?? const [])
+          .map((e) => Shape.fromJson((e as Map).cast<String, dynamic>()))
+          .toList(),
+    );
+  }
 }

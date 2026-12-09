@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/geometry.dart';
@@ -21,39 +23,54 @@ class CadPainter extends CustomPainter {
     _paintGrid(canvas, size);
     _paintPage(canvas);
 
-    // Objetos, camada por camada na ordem de criação.
-    for (final shape in c.document.visibleShapes) {
+    // Objetos, na ordem de criação.
+    final doc = c.document;
+    for (final shape in doc.visibleShapes) {
       final paint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = layerStrokeWidth(shape.layer)
+        ..strokeWidth = shapeWidth(doc, shape)
         ..strokeCap = StrokeCap.round
-        ..color = layerColor(colors, shape.layer);
-      paintShape(canvas, shape, toScreen, c.scale, paint);
+        ..color = shapeColor(colors, doc, shape);
+      drawShape(canvas, shape, toScreen, c.scale, paint, shape.style.dash);
     }
 
-    // Seleção: contorno em destaque e alças nos pontos de captura.
-    final selected = c.selected;
-    if (selected != null && c.document.layerVisible[selected.layer]) {
-      paintShape(
+    // Seleção: contorno em destaque.
+    for (final shape in c.selectedShapes) {
+      if (!doc.isLayerVisible(shape.layer)) continue;
+      drawShape(
         canvas,
-        selected,
+        shape,
         toScreen,
         c.scale,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2
+          ..strokeWidth = math.max(shapeWidth(doc, shape) + 0.8, 2.2)
           ..strokeCap = StrokeCap.round
           ..color = colors.accent,
+        shape.style.dash,
       );
+    }
+
+    // Alças de edição (só com um objeto selecionado).
+    final single = c.selected;
+    if (single != null && doc.isLayerVisible(single.layer)) {
       final fill = Paint()..color = colors.canvas;
       final edge = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.4
         ..color = colors.accent;
-      for (final p in selected.snapPoints) {
-        final rect = Rect.fromCenter(center: toScreen(p), width: 8, height: 8);
-        canvas.drawRect(rect, fill);
-        canvas.drawRect(rect, edge);
+      final handles = single.handles;
+      for (var i = 0; i < handles.length; i++) {
+        final center = toScreen(handles[i]);
+        final isSplit = single is LineShape && i == 2;
+        if (isSplit) {
+          canvas.drawCircle(center, 4.5, fill);
+          canvas.drawCircle(center, 4.5, edge);
+        } else {
+          final rect = Rect.fromCenter(center: center, width: 9, height: 9);
+          canvas.drawRect(rect, fill);
+          canvas.drawRect(rect, edge);
+        }
       }
     }
 
@@ -70,22 +87,59 @@ class CadPainter extends CustomPainter {
       );
     }
 
+    // Caixa de seleção.
+    final marquee = c.marqueeBox;
+    if (marquee != null) {
+      final rect = Rect.fromPoints(
+        toScreen(Vec2(marquee.x, marquee.y)),
+        toScreen(Vec2(marquee.right, marquee.bottom)),
+      );
+      canvas.drawRect(rect, Paint()..color = colors.accentTint);
+      final border = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = colors.accent;
+      if (c.marqueeCrossing) {
+        paintDashed(canvas, Path()..addRect(rect), border, dash: 6, gap: 4);
+      } else {
+        canvas.drawRect(rect, border);
+      }
+    }
+
     // Indicador do ponto de captura.
     final hit = c.snapHit;
-    if (hit != null) {
-      final center = toScreen(hit);
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..color = colors.accent;
-      canvas.drawRect(Rect.fromCenter(center: center, width: 12, height: 12), paint);
-      canvas.drawCircle(center, 2, Paint()..color = colors.accent);
+    if (hit != null) _paintSnapMarker(canvas, toScreen(hit), c.snapKind);
+  }
+
+  void _paintSnapMarker(Canvas canvas, Offset center, SnapKind? kind) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = colors.accent;
+    switch (kind) {
+      case SnapKind.midpoint:
+        final path = Path()
+          ..moveTo(center.dx, center.dy - 7)
+          ..lineTo(center.dx + 7, center.dy + 6)
+          ..lineTo(center.dx - 7, center.dy + 6)
+          ..close();
+        canvas.drawPath(path, paint);
+      case SnapKind.center:
+        canvas.drawCircle(center, 7, paint);
+        canvas.drawCircle(center, 1.8, Paint()..color = colors.accent);
+      case SnapKind.intersection:
+        canvas.drawLine(center + const Offset(-6, -6), center + const Offset(6, 6), paint);
+        canvas.drawLine(center + const Offset(-6, 6), center + const Offset(6, -6), paint);
+      case SnapKind.endpoint || null:
+        canvas.drawRect(Rect.fromCenter(center: center, width: 12, height: 12), paint);
+        canvas.drawCircle(center, 2, Paint()..color = colors.accent);
     }
   }
 
   void _paintGrid(Canvas canvas, Size size) {
     final c = controller;
-    final step = c.gridStepMm;
+    var step = c.gridStepMm;
+    if (step * c.scale < 5) step = c.autoGridStepMm; // grade fixa densa demais
     final topLeft = c.toWorld(Offset.zero);
     final bottomRight = c.toWorld(Offset(size.width, size.height));
     final minor = Paint()

@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'shortcuts.dart';
 import 'units.dart';
 
 /// Idiomas disponíveis e seus nomes (sempre escritos no próprio idioma).
@@ -22,6 +24,10 @@ class SettingsController extends ChangeNotifier {
   static const _kLocale = 'settings.locale';
   static const _kTheme = 'settings.theme';
   static const _kUnit = 'settings.unit';
+  static const _kEditor = 'settings.editor';
+
+  /// Atalhos de teclado do editor.
+  late final ShortcutsStore shortcuts = ShortcutsStore(_prefs);
 
   Locale _locale = const Locale('pt');
   ThemeMode _themeMode = ThemeMode.system;
@@ -46,6 +52,22 @@ class SettingsController extends ChangeNotifier {
       orElse: () => ThemeMode.system,
     );
     _defaultUnit = LengthUnit.fromName(_prefs.getString(_kUnit));
+    shortcuts.load();
+  }
+
+  /// Opções do editor (captura, grade, réguas) lembradas entre desenhos.
+  Map<String, dynamic> get editorPrefs {
+    final raw = _prefs.getString(_kEditor);
+    if (raw == null) return const {};
+    try {
+      return (jsonDecode(raw) as Map).cast<String, dynamic>();
+    } on Object {
+      return const {};
+    }
+  }
+
+  void saveEditorPrefs(Map<String, Object> prefs) {
+    _prefs.setString(_kEditor, jsonEncode(prefs));
   }
 
   void setLanguage(String code) {

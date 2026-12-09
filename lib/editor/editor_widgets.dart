@@ -193,7 +193,7 @@ class _ToolButton extends StatelessWidget {
   }
 }
 
-/// Chips de captura: grade, ponto final e ortogonal.
+/// Chips de captura (grade, pontos, ortogonal) e o botão das opções de snap.
 class SnapChips extends StatelessWidget {
   const SnapChips({super.key, required this.controller});
 
@@ -202,6 +202,7 @@ class SnapChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
+    final c = CadColors.of(context);
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) => Row(
@@ -210,16 +211,112 @@ class SnapChips extends StatelessWidget {
           _SnapChip(label: l.snapGrid, on: controller.snapGrid, onTap: controller.toggleSnapGrid),
           const SizedBox(width: 6),
           _SnapChip(
-            label: l.snapEndpoint,
-            on: controller.snapEndpoint,
-            onTap: controller.toggleSnapEndpoint,
+            label: l.snapPoints,
+            on: controller.snapPointsOn,
+            onTap: controller.toggleSnapPoints,
           ),
           const SizedBox(width: 6),
           _SnapChip(label: l.snapOrtho, on: controller.ortho, onTap: controller.toggleOrtho),
+          IconButton(
+            tooltip: l.snapOptions,
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            color: c.muted,
+            icon: const Icon(Icons.tune),
+            onPressed: () => showSnapOptionsDialog(context, controller),
+          ),
         ],
       ),
     );
   }
+}
+
+/// Opções de captura: tipos de ponto, distância, espaçamento da grade e réguas.
+Future<void> showSnapOptionsDialog(BuildContext context, EditorController controller) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      final l = AppLocalizations.of(dialogContext)!;
+      final locale = Localizations.localeOf(dialogContext).toLanguageTag();
+      return AlertDialog(
+        title: Text(l.snapOptions),
+        content: SizedBox(
+          width: 360,
+          child: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) {
+              Widget toggle(String label, bool value, VoidCallback onTap, {IconData? icon}) =>
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(label),
+                    value: value,
+                    onChanged: (_) => onTap(),
+                  );
+
+              Widget section(String label) => Padding(
+                    padding: const EdgeInsets.only(top: 12, bottom: 6),
+                    child: Text(
+                      label,
+                      style: TextStyle(fontSize: 12, color: CadColors.of(context).muted),
+                    ),
+                  );
+
+              final unit = controller.document.unit;
+              return SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    toggle(l.snapGrid, controller.snapGrid, controller.toggleSnapGrid),
+                    toggle(l.snapEndpoint, controller.snapEndpoint, controller.toggleSnapEndpoint),
+                    toggle(l.snapMidpoint, controller.snapMidpoint, controller.toggleSnapMidpoint),
+                    toggle(l.snapCenter, controller.snapCenter, controller.toggleSnapCenter),
+                    toggle(
+                      l.snapIntersection,
+                      controller.snapIntersection,
+                      controller.toggleSnapIntersection,
+                    ),
+                    toggle(l.snapOrtho, controller.ortho, controller.toggleOrtho),
+                    section(l.snapDistance),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<double>(
+                        showSelectedIcon: false,
+                        segments: [
+                          for (final r in EditorController.snapRadii)
+                            ButtonSegment(value: r, label: Text('${r.round()} px')),
+                        ],
+                        selected: {controller.snapRadiusPx},
+                        onSelectionChanged: (s) => controller.setSnapRadius(s.first),
+                      ),
+                    ),
+                    section(l.gridSpacing),
+                    DropdownButton<double>(
+                      isExpanded: true,
+                      value: controller.customGridMm ?? 0,
+                      items: [
+                        DropdownMenuItem(value: 0, child: Text(l.gridAuto)),
+                        for (final step in EditorController.gridSteps)
+                          DropdownMenuItem(value: step, child: Text(unit.format(step, locale))),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) controller.setGridStep(v == 0 ? null : v);
+                      },
+                    ),
+                    const SizedBox(height: 4),
+                    toggle(l.showRulers, controller.showRulers, controller.toggleRulers),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          FilledButton(onPressed: () => Navigator.pop(dialogContext), child: Text(l.done)),
+        ],
+      );
+    },
+  );
 }
 
 class _SnapChip extends StatelessWidget {
@@ -376,8 +473,33 @@ class EditorStatusBar extends StatelessWidget {
           const SizedBox(width: 12),
           UnitMenu(controller: controller),
           const SizedBox(width: 4),
+          _RulersButton(controller: controller),
           ZoomControls(controller: controller, vertical: false),
         ],
+      ),
+    );
+  }
+}
+
+/// Liga ou desliga as réguas.
+class _RulersButton extends StatelessWidget {
+  const _RulersButton({required this.controller});
+
+  final EditorController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final c = CadColors.of(context);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => IconButton(
+        tooltip: l.rulers,
+        iconSize: 18,
+        visualDensity: VisualDensity.compact,
+        color: controller.showRulers ? c.accent : c.muted,
+        icon: const Icon(Icons.straighten),
+        onPressed: controller.toggleRulers,
       ),
     );
   }

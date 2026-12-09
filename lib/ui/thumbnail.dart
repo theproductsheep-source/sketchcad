@@ -45,10 +45,10 @@ class ThumbnailPainter extends CustomPainter {
     for (final shape in document.visibleShapes) {
       final paint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
+        ..strokeWidth = math.min(shapeWidth(document, shape), 2.4)
         ..strokeCap = StrokeCap.round
-        ..color = layerColor(colors, shape.layer);
-      paintShape(canvas, shape, toScreen, scale, paint);
+        ..color = shapeColor(colors, document, shape);
+      drawShape(canvas, shape, toScreen, scale, paint, shape.style.dash);
     }
   }
 
