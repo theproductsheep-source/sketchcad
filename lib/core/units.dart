@@ -51,9 +51,9 @@ enum LengthUnit {
     final digits = decimals + extraDecimals;
     final epsilon = 0.5 / math.pow(10, digits);
     if (value.abs() < epsilon) value = 0;
-    return NumberFormat.decimalPatternDigits(locale: locale, decimalDigits: digits)
-        .turnOffGrouping()
-        .format(value);
+    final format = NumberFormat.decimalPatternDigits(locale: locale, decimalDigits: digits);
+    format.turnOffGrouping();
+    return format.format(value);
   }
 
   /// Converte um texto digitado nesta unidade para milímetros.

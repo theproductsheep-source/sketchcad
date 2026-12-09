@@ -1,9 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
-import '../core/document.dart';
 import '../core/geometry.dart';
 import '../core/theme.dart';
 import '../core/units.dart';
@@ -104,9 +103,7 @@ class SidePanel extends StatelessWidget {
         _NumField(
           key: ValueKey('${shape.id}-$id'),
           label: label,
-          text: NumberFormat.decimalPatternDigits(locale: locale, decimalDigits: 1)
-              .turnOffGrouping()
-              .format(deg),
+          text: _formatAngle(deg, locale),
           suffix: '°',
           onCommit: (text) {
             final value = LengthUnit.parseNumber(text);
@@ -174,6 +171,12 @@ class SidePanel extends StatelessWidget {
         ];
     }
   }
+}
+
+String _formatAngle(double degrees, String locale) {
+  final format = NumberFormat.decimalPatternDigits(locale: locale, decimalDigits: 1);
+  format.turnOffGrouping();
+  return format.format(degrees);
 }
 
 /// Campo numérico que aplica o valor ao sair do campo ou ao apertar Enter.

@@ -54,7 +54,8 @@ lib/
     geometry.dart         Vec2, BBox, Shape (linha, retângulo, círculo)
     document.dart         SketchDocument, modelos, área de trabalho (A4, A3, ilimitada)
     library.dart          lista de recentes e conteúdo dos desenhos
-    settings.dart         idioma, tema e unidade padrão (salvos no aparelho)
+    settings.dart         idioma, tema, unidade padrão e opções do editor (salvos no aparelho)
+    shortcuts.dart        atalhos de teclado configuráveis
     theme.dart            tema claro/escuro e cores do desenho (CadColors)
   l10n/                   app_pt.arb (modelo), app_en.arb, app_es.arb
   ui/                     tela inicial e partes compartilhadas
@@ -67,7 +68,8 @@ lib/
     cad_painter.dart      grade, folha, objetos, seleção, pré-visualização
     editor_page.dart      3 layouts do editor + atalhos de teclado
     editor_widgets.dart   barra superior, ferramentas, chips de snap, unidade, zoom
-    side_panel.dart       propriedades do objeto e camadas
+    side_panel.dart       propriedades editáveis, estilo (cor, espessura, traço) e camadas
+    rulers.dart           réguas horizontal e vertical na unidade do desenho
 test/                     unidades, geometria, editor, biblioteca e telas
 ```
 
@@ -90,19 +92,21 @@ test/                     unidades, geometria, editor, biblioteca e telas
 | Ação | Celular / tablet | Desktop |
 | --- | --- | --- |
 | Desenhar | um dedo ou caneta | arrastar com o mouse |
-| Mover a vista | dois dedos, ou ferramenta Mover | ferramenta Mover (H) |
+| Selecionar | toque | clique; Shift/Ctrl + clique soma ou tira |
+| Seleção por caixa | arrastar numa área vazia | idem: da esquerda para a direita pega o que está inteiro dentro; da direita para a esquerda pega também o que toca |
+| Editar pontos | arrastar as alças do objeto selecionado | idem; a alça redonda no meio da linha cria um vértice novo |
+| Mover a vista | dois dedos, ou ferramenta Mover | ferramenta Mover (H) ou botão do meio do mouse |
 | Zoom | pinça | roda do mouse |
-| Selecionar / arrastar objeto | ferramenta Seleção | ferramenta Seleção (V) |
-| Desfazer / refazer | botões da barra superior | Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y |
-| Excluir seleção | painel de propriedades | Delete ou Backspace |
-| Ferramentas | barra de ferramentas | L (linha), R (retângulo), C (círculo) |
+
+Os atalhos de teclado são configuráveis: **Atalhos de teclado**, na tela inicial ou nas
+configurações. Cada ação aceita vários atalhos, com aviso de conflito e botão para restaurar o padrão.
 
 ## O que ainda não existe
 
 1. **Abrir arquivo do dispositivo** e importar/exportar **DXF, SVG, PDF** (o botão mostra um aviso).
 2. **Salvar em arquivos `.skcad` no disco.** Hoje os desenhos ficam em `shared_preferences`
    (`library.dart`), o que serve para testar, mas não para desenhos grandes.
-3. Ferramentas de **arco, polilinha, cota e texto**, e **editar propriedades digitando valores**.
+3. Ferramentas de **arco, polilinha, cota e texto**.
 4. **Restrições**, blocos reutilizáveis, múltiplas folhas.
 5. Ajuste fino de **desempenho** para milhares de objetos (estrutura espacial).
 6. Layout do **tablet** na vertical (hoje usa o layout de desktop).

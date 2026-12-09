@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 import '../core/theme.dart';
 import 'editor_controller.dart';
@@ -112,8 +112,8 @@ class _RulerPainter extends CustomPainter {
     final minor = step / subdivisions;
     final stepExp = (math.log(step) / math.ln10).floor();
     final decimals = math.max(0, -stepExp);
-    final format = NumberFormat.decimalPatternDigits(locale: locale, decimalDigits: decimals)
-      ..turnOffGrouping();
+    final format = NumberFormat.decimalPatternDigits(locale: locale, decimalDigits: decimals);
+    format.turnOffGrouping();
 
     final origin = horizontal ? c.offset.dx : c.offset.dy;
     final startUnits = (0 - origin) / pxPerUnit;
