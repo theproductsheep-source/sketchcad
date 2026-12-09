@@ -1,0 +1,101 @@
+{
+  "@@locale": "pt",
+
+  "newDrawing": "Novo desenho",
+  "openFile": "Abrir arquivo",
+  "openFileFormats": ".skcad, DXF, SVG",
+  "filePickerSoon": "O seletor de arquivos será conectado na próxima etapa.",
+  "searchDrawings": "Buscar desenhos",
+  "templates": "Modelos",
+  "recent": "Recentes",
+  "noResults": "Nenhum desenho encontrado.",
+  "emptyTitle": "Comece seu primeiro desenho",
+  "emptyBody": "Crie um desenho novo ou abra um arquivo do seu dispositivo.",
+
+  "templateBlank": "Em branco",
+  "templatePlan": "Planta baixa",
+  "templatePart": "Peça mecânica",
+  "templateFree": "Esboço livre",
+  "templateLabel": "Modelo",
+  "unitLabel": "Unidade",
+  "workArea": "Área de trabalho",
+  "areaUnlimited": "Ilimitada",
+
+  "create": "Criar",
+  "cancel": "Cancelar",
+  "pin": "Fixar no topo",
+  "unpin": "Desafixar",
+  "rename": "Renomear",
+  "duplicate": "Duplicar",
+  "delete": "Excluir",
+  "renameTitle": "Renomear desenho",
+  "nameLabel": "Nome",
+  "save": "Salvar",
+  "deleteTitle": "Excluir desenho?",
+  "deleteBody": "{name} será removido deste dispositivo.",
+  "@deleteBody": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "copyName": "{name}-copia",
+  "@copyName": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "untitledName": "sem-titulo-{n}",
+  "@untitledName": {
+    "placeholders": {
+      "n": {"type": "int"}
+    }
+  },
+  "moreOptions": "Mais opções",
+
+  "settings": "Configurações",
+  "language": "Idioma",
+  "defaultUnit": "Unidade padrão",
+  "theme": "Tema",
+  "themeLight": "Claro",
+  "themeDark": "Escuro",
+  "themeSystem": "Sistema",
+  "done": "Concluir",
+
+  "help": "Ajuda",
+  "helpTitle": "Ajuda rápida",
+  "helpTouch": "Dois dedos: zoom e mover",
+  "helpPen": "Um dedo ou caneta: desenhar",
+  "helpMouse": "Mouse: roda para zoom e ferramenta Mover para navegar",
+  "helpUndo": "Ctrl ou Cmd + Z: desfazer",
+  "close": "Fechar",
+
+  "back": "Voltar",
+  "undo": "Desfazer",
+  "redo": "Refazer",
+  "zoomIn": "Aumentar zoom",
+  "zoomOut": "Diminuir zoom",
+  "fitView": "Ajustar à tela",
+
+  "toolSelect": "Seleção",
+  "toolLine": "Linha",
+  "toolRectangle": "Retângulo",
+  "toolCircle": "Círculo",
+  "toolPan": "Mover vista",
+
+  "properties": "Propriedades",
+  "layers": "Camadas",
+  "panel": "Propriedades e camadas",
+  "layerWalls": "Paredes",
+  "layerFurniture": "Mobiliário",
+  "layerDimensions": "Cotas",
+  "snapGrid": "Grade",
+  "snapEndpoint": "Ponto final",
+  "snapOrtho": "Ortogonal",
+  "noSelection": "Nenhum objeto selecionado.",
+  "shapeLine": "Linha",
+  "shapeRectangle": "Retângulo",
+  "shapeCircle": "Círculo",
+  "width": "Largura",
+  "height": "Altura",
+  "deleteSelection": "Excluir seleção"
+}

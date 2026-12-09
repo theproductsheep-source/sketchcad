@@ -1,0 +1,101 @@
+{
+  "@@locale": "en",
+
+  "newDrawing": "New drawing",
+  "openFile": "Open file",
+  "openFileFormats": ".skcad, DXF, SVG",
+  "filePickerSoon": "The file picker will be connected in the next step.",
+  "searchDrawings": "Search drawings",
+  "templates": "Templates",
+  "recent": "Recent",
+  "noResults": "No drawings found.",
+  "emptyTitle": "Start your first drawing",
+  "emptyBody": "Create a new drawing or open a file from your device.",
+
+  "templateBlank": "Blank",
+  "templatePlan": "Floor plan",
+  "templatePart": "Mechanical part",
+  "templateFree": "Free sketch",
+  "templateLabel": "Template",
+  "unitLabel": "Unit",
+  "workArea": "Work area",
+  "areaUnlimited": "Unlimited",
+
+  "create": "Create",
+  "cancel": "Cancel",
+  "pin": "Pin to top",
+  "unpin": "Unpin",
+  "rename": "Rename",
+  "duplicate": "Duplicate",
+  "delete": "Delete",
+  "renameTitle": "Rename drawing",
+  "nameLabel": "Name",
+  "save": "Save",
+  "deleteTitle": "Delete drawing?",
+  "deleteBody": "{name} will be removed from this device.",
+  "@deleteBody": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "copyName": "{name}-copy",
+  "@copyName": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "untitledName": "untitled-{n}",
+  "@untitledName": {
+    "placeholders": {
+      "n": {"type": "int"}
+    }
+  },
+  "moreOptions": "More options",
+
+  "settings": "Settings",
+  "language": "Language",
+  "defaultUnit": "Default unit",
+  "theme": "Theme",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "themeSystem": "System",
+  "done": "Done",
+
+  "help": "Help",
+  "helpTitle": "Quick help",
+  "helpTouch": "Two fingers: zoom and pan",
+  "helpPen": "One finger or pen: draw",
+  "helpMouse": "Mouse: wheel to zoom, Pan tool to navigate",
+  "helpUndo": "Ctrl or Cmd + Z: undo",
+  "close": "Close",
+
+  "back": "Back",
+  "undo": "Undo",
+  "redo": "Redo",
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
+  "fitView": "Fit to screen",
+
+  "toolSelect": "Select",
+  "toolLine": "Line",
+  "toolRectangle": "Rectangle",
+  "toolCircle": "Circle",
+  "toolPan": "Pan view",
+
+  "properties": "Properties",
+  "layers": "Layers",
+  "panel": "Properties and layers",
+  "layerWalls": "Walls",
+  "layerFurniture": "Furniture",
+  "layerDimensions": "Dimensions",
+  "snapGrid": "Grid",
+  "snapEndpoint": "Endpoint",
+  "snapOrtho": "Ortho",
+  "noSelection": "No object selected.",
+  "shapeLine": "Line",
+  "shapeRectangle": "Rectangle",
+  "shapeCircle": "Circle",
+  "width": "Width",
+  "height": "Height",
+  "deleteSelection": "Delete selection"
+}

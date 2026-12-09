@@ -1,0 +1,15 @@
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.idea/
+.vscode/
+*.iml
+.DS_Store
+pubspec.lock
+
+# Arquivos gerados pelo gen-l10n
+lib/l10n/app_localizations*.dart
