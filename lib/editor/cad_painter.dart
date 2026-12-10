@@ -76,7 +76,7 @@ class CadPainter extends CustomPainter {
           canvas.drawCircle(center, 4.5, edge);
         } else {
           final rect = Rect.fromCenter(center: center, width: 9, height: 9);
-          canvas.drawRect(rect, vertex == i ? Paint()..color = colors.accent : fill);
+          canvas.drawRect(rect, vertex == i ? (Paint()..color = colors.accent) : fill);
           canvas.drawRect(rect, edge);
         }
       }
