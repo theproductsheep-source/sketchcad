@@ -9,7 +9,7 @@ import '../core/theme.dart';
 import 'cad_painter.dart';
 import 'editor_controller.dart';
 
-enum _GestureMode { none, draw, move, handle, marquee, navigate }
+enum _GestureMode { none, draw, move, handle, marquee, navigate, place }
 
 /// Área de desenho com os gestos do app:
 /// - um dedo, caneta ou mouse: desenha, seleciona, arrasta objetos e alças;
@@ -40,6 +40,7 @@ class _CadCanvasState extends State<CadCanvas> {
   int _downButtons = 0;
   bool _middlePan = false;
   bool _overHandle = false;
+  Offset _lastFocal = Offset.zero;
 
   bool get _additive {
     final k = HardwareKeyboard.instance;
@@ -67,8 +68,19 @@ class _CadCanvasState extends State<CadCanvas> {
   bool get _primaryOnly => _downButtons == kPrimaryButton || _downButtons == 0;
 
   void _onTapUp(TapUpDetails details) {
-    if (_c.tool != Tool.select || !_primaryOnly) return;
-    final hit = _c.hitAt(_c.toWorld(details.localPosition));
+    if (!_primaryOnly) return;
+    final world = _c.toWorld(details.localPosition);
+    if (_c.tool.isClickTool) {
+      _c.clickAt(world);
+      return;
+    }
+    if (_c.tool != Tool.select) return;
+    final handle = _c.handleAt(world);
+    if (handle != null) {
+      _c.tapHandle(handle);
+      return;
+    }
+    final hit = _c.hitAt(world);
     if (hit == null) {
       if (!_additive) _c.clearSelection();
     } else if (_additive) {
@@ -128,6 +140,10 @@ class _CadCanvasState extends State<CadCanvas> {
         _c.startDraw(world);
         _c.updateDraw(_c.toWorld(focal));
         _mode = _GestureMode.draw;
+      case Tool.arc || Tool.polyline || Tool.offset || Tool.dim:
+        _mode = _GestureMode.place;
+        _lastFocal = focal;
+        _c.setCursor(_c.toWorld(focal));
       case Tool.pan:
         _mode = _GestureMode.navigate;
     }
@@ -141,7 +157,7 @@ class _CadCanvasState extends State<CadCanvas> {
         _c.endMove();
       case _GestureMode.marquee:
         _c.endMarquee();
-      case _GestureMode.navigate || _GestureMode.none:
+      case _GestureMode.navigate || _GestureMode.none || _GestureMode.place:
         break;
     }
   }
@@ -167,6 +183,9 @@ class _CadCanvasState extends State<CadCanvas> {
         _c.dragHandle(_c.toWorld(details.localFocalPoint));
       case _GestureMode.marquee:
         _c.updateMarquee(_c.toWorld(details.localFocalPoint));
+      case _GestureMode.place:
+        _lastFocal = details.localFocalPoint;
+        _c.setCursor(_c.toWorld(_lastFocal));
       case _GestureMode.navigate:
         _c.panBy(details.focalPointDelta);
         if (details.pointerCount > 1 && _lastScale != 0) {
@@ -187,6 +206,9 @@ class _CadCanvasState extends State<CadCanvas> {
         _c.endMove();
       case _GestureMode.marquee:
         _c.endMarquee();
+      case _GestureMode.place:
+        // Soltar depois de arrastar equivale a um clique no ponto final.
+        _c.clickAt(_c.toWorld(_lastFocal));
       case _GestureMode.navigate || _GestureMode.none:
         break;
     }
@@ -217,6 +239,7 @@ class _CadCanvasState extends State<CadCanvas> {
   @override
   Widget build(BuildContext context) {
     final colors = CadColors.of(context);
+    final locale = Localizations.localeOf(context).toLanguageTag();
     return LayoutBuilder(
       builder: (context, box) {
         _c.viewSize = box.biggest;
@@ -247,7 +270,7 @@ class _CadCanvasState extends State<CadCanvas> {
                 onScaleEnd: _onScaleEnd,
                 child: ClipRect(
                   child: CustomPaint(
-                    painter: CadPainter(controller: _c, colors: colors),
+                    painter: CadPainter(controller: _c, colors: colors, locale: locale),
                     child: const SizedBox.expand(),
                   ),
                 ),

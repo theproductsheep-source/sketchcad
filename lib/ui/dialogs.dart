@@ -9,6 +9,7 @@ import '../core/units.dart';
 import '../editor/editor_page.dart';
 import '../l10n/app_localizations.dart';
 import 'labels.dart';
+import 'commands_page.dart';
 import 'shortcuts_page.dart';
 
 class _SectionLabel extends StatelessWidget {
@@ -204,6 +205,17 @@ Future<void> showSettingsDialog(BuildContext context) {
                 },
                 icon: const Icon(Icons.keyboard_outlined, size: 20),
                 label: Text(l.shortcuts),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  showCommandsPage(parent);
+                },
+                icon: const Icon(Icons.terminal, size: 20),
+                label: Text(l.commandsOpen),
               ),
             ),
           ]),

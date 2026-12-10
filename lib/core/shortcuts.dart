@@ -13,6 +13,10 @@ enum AppAction {
   toolLine(ShortcutGroup.tools),
   toolRect(ShortcutGroup.tools),
   toolCircle(ShortcutGroup.tools),
+  toolArc(ShortcutGroup.tools),
+  toolPolyline(ShortcutGroup.tools),
+  toolOffset(ShortcutGroup.tools),
+  toolDimension(ShortcutGroup.tools),
   toolPan(ShortcutGroup.tools),
   undo(ShortcutGroup.edit),
   redo(ShortcutGroup.edit),
@@ -146,6 +150,10 @@ class ShortcutsStore extends ChangeNotifier {
         AppAction.toolLine: const [KeyCombo(LogicalKeyboardKey.keyL)],
         AppAction.toolRect: const [KeyCombo(LogicalKeyboardKey.keyR)],
         AppAction.toolCircle: const [KeyCombo(LogicalKeyboardKey.keyC)],
+        AppAction.toolArc: const [KeyCombo(LogicalKeyboardKey.keyA)],
+        AppAction.toolPolyline: const [KeyCombo(LogicalKeyboardKey.keyP)],
+        AppAction.toolOffset: const [KeyCombo(LogicalKeyboardKey.keyO)],
+        AppAction.toolDimension: const [KeyCombo(LogicalKeyboardKey.keyD)],
         AppAction.toolPan: const [KeyCombo(LogicalKeyboardKey.keyH)],
         AppAction.undo: const [KeyCombo(LogicalKeyboardKey.keyZ, ctrl: true)],
         AppAction.redo: const [
@@ -172,11 +180,8 @@ class ShortcutsStore extends ChangeNotifier {
         ],
         AppAction.toggleRulers: const [KeyCombo(LogicalKeyboardKey.keyR, ctrl: true)],
         AppAction.toggleGrid: const [KeyCombo(LogicalKeyboardKey.keyG)],
-        AppAction.togglePoints: const [KeyCombo(LogicalKeyboardKey.keyP)],
-        AppAction.toggleOrtho: const [
-          KeyCombo(LogicalKeyboardKey.keyO),
-          KeyCombo(LogicalKeyboardKey.f8),
-        ],
+        AppAction.togglePoints: const [],
+        AppAction.toggleOrtho: const [KeyCombo(LogicalKeyboardKey.f8)],
       };
 
   /// Atalhos atuais de [action].

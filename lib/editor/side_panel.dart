@@ -86,7 +86,7 @@ class SidePanel extends StatelessWidget {
     Shape shape,
   ) {
     Widget length(String id, String label, double mm, Shape Function(double) rebuild) =>
-        _NumField(
+        NumField(
           key: ValueKey('${shape.id}-$id'),
           label: label,
           text: unit.formatPlain(mm, locale),
@@ -100,7 +100,7 @@ class SidePanel extends StatelessWidget {
         );
 
     Widget angle(String id, String label, double deg, Shape Function(double) rebuild) =>
-        _NumField(
+        NumField(
           key: ValueKey('${shape.id}-$id'),
           label: label,
           text: _formatAngle(deg, locale),
@@ -169,7 +169,119 @@ class SidePanel extends StatelessWidget {
           length('d', l.diameter, circle.radius * 2,
               (v) => copy(radius: math.max(v, 0.0) / 2)),
         ];
+      case ArcShape arc:
+        double deg(double rad) => normalizeAngle(rad) * 180 / math.pi;
+        return [
+          length('cx', l.centerX, arc.center.x,
+              (v) => arc.withParams(center: Vec2(v, arc.center.y))),
+          length('cy', l.centerY, arc.center.y,
+              (v) => arc.withParams(center: Vec2(arc.center.x, v))),
+          length('r', l.radius, arc.radius, (v) => arc.withParams(radius: math.max(v, 1e-6))),
+          angle('a0', l.propStartAngle, deg(arc.start),
+              (d) => arc.withParams(start: normalizeAngle(d * math.pi / 180))),
+          angle('a1', l.propEndAngle, deg(arc.end),
+              (d) => arc.withParams(end: normalizeAngle(d * math.pi / 180))),
+          _InfoRow(label: l.propArcLength, value: unit.format(arc.length, locale)),
+        ];
+      case PolylineShape poly:
+        return [
+          _InfoRow(label: l.propVertices, value: '${poly.vertexCount}'),
+          _InfoRow(label: l.propTotalLength, value: unit.format(poly.length, locale)),
+          _InfoRow(label: l.propKind, value: poly.closed ? l.propClosed : l.propOpen),
+          Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 6),
+            child: OutlinedButton(
+              onPressed: poly.closed || poly.vertexCount >= 3
+                  ? () => controller.updateShape(poly.withPoints(poly.points, closed: !poly.closed))
+                  : null,
+              child: Text(poly.closed ? l.propOpenToggle : l.propCloseToggle),
+            ),
+          ),
+        ];
+      case DimensionShape dim:
+        final label = dimLabeler(unit, locale);
+        return [
+          _InfoRow(label: l.propKind, value: dimKindLabel(l, dim.dimKind)),
+          _InfoRow(label: l.propMeasured, value: label(dim.copyDim(clearText: true))),
+          NumField(
+            key: ValueKey('${shape.id}-txt'),
+            label: l.propDimText,
+            labelWidth: 120,
+            numeric: false,
+            text: dim.text ?? '',
+            onCommit: (text) {
+              final clean = text.trim();
+              controller.updateShape(
+                clean.isEmpty ? dim.copyDim(clearText: true) : dim.copyDim(text: clean),
+              );
+              return true;
+            },
+          ),
+          NumField(
+            key: ValueKey('${shape.id}-dec'),
+            label: l.propDecimals,
+            text: '${dim.decimals}',
+            onCommit: (text) {
+              final v = LengthUnit.parseNumber(text);
+              if (v == null) return false;
+              controller.updateShape(dim.copyDim(decimals: v.round().clamp(0, 6).toInt()));
+              return true;
+            },
+          ),
+          NumField(
+            key: ValueKey('${shape.id}-ts'),
+            label: l.propTextSize,
+            text: '${dim.textSize.round()}',
+            suffix: 'px',
+            onCommit: (text) {
+              final v = LengthUnit.parseNumber(text);
+              if (v == null || v < 6) return false;
+              controller.updateShape(dim.copyDim(textSize: v.clamp(6, 72).toDouble()));
+              return true;
+            },
+          ),
+          if (dim.isLinear)
+            length('off', l.propDimDistance, dim.offsetDistance, dim.withOffsetDistance),
+        ];
     }
+  }
+}
+
+/// Linha só de leitura (rótulo e valor) no painel de propriedades.
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = CadColors.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(color: c.grid, borderRadius: BorderRadius.circular(8)),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: c.muted),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -180,16 +292,22 @@ String _formatAngle(double degrees, String locale) {
 }
 
 /// Campo numérico que aplica o valor ao sair do campo ou ao apertar Enter.
-class _NumField extends StatefulWidget {
-  const _NumField({
+class NumField extends StatefulWidget {
+  const NumField({
     super.key,
     required this.label,
     required this.text,
     required this.onCommit,
     this.suffix,
+    this.numeric = true,
+    this.labelWidth = 84,
   });
 
   final String label;
+
+  /// Teclado numérico (padrão) ou de texto.
+  final bool numeric;
+  final double labelWidth;
 
   /// Valor atual já formatado.
   final String text;
@@ -200,10 +318,10 @@ class _NumField extends StatefulWidget {
   final bool Function(String text) onCommit;
 
   @override
-  State<_NumField> createState() => _NumFieldState();
+  State<NumField> createState() => NumFieldState();
 }
 
-class _NumFieldState extends State<_NumField> {
+class NumFieldState extends State<NumField> {
   late final TextEditingController _controller = TextEditingController(text: widget.text);
   late final FocusNode _focus = FocusNode()..addListener(_onFocus);
   bool _sync = false;
@@ -223,7 +341,7 @@ class _NumFieldState extends State<_NumField> {
   }
 
   @override
-  void didUpdateWidget(_NumField old) {
+  void didUpdateWidget(NumField old) {
     super.didUpdateWidget(old);
     if ((!_focus.hasFocus || _sync) && _controller.text != widget.text) {
       _controller.text = widget.text;
@@ -248,7 +366,7 @@ class _NumFieldState extends State<_NumField> {
       child: Row(
         children: [
           SizedBox(
-            width: 84,
+            width: widget.labelWidth,
             child: Text(
               widget.label,
               maxLines: 1,
@@ -262,7 +380,9 @@ class _NumFieldState extends State<_NumField> {
               focusNode: _focus,
               textAlign: TextAlign.end,
               style: const TextStyle(fontSize: 12),
-              keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+              keyboardType: widget.numeric
+                  ? const TextInputType.numberWithOptions(decimal: true, signed: true)
+                  : TextInputType.text,
               decoration: InputDecoration(
                 isDense: true,
                 border: InputBorder.none,

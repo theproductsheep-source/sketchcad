@@ -19,6 +19,16 @@ class Vec2 {
     return math.sqrt(dx * dx + dy * dy);
   }
 
+  double get length => math.sqrt(x * x + y * y);
+
+  /// Vetor de comprimento 1 (ou (1, 0) se o vetor for nulo).
+  Vec2 get unit {
+    final l = length;
+    return l < 1e-12 ? const Vec2(1, 0) : Vec2(x / l, y / l);
+  }
+
+  double dot(Vec2 o) => x * o.x + y * o.y;
+
   List<double> toJson() => [x, y];
 
   factory Vec2.fromJson(Object? json) {
@@ -202,6 +212,18 @@ List<Vec2> circleCircleIntersections(Vec2 c1, double r1, Vec2 c2, double r2) {
   return [p1, Vec2(mid.x - ox, mid.y - oy)];
 }
 
+/// Ponto onde as retas infinitas que contêm [a] e [b] se cruzam, ou null se
+/// forem paralelas.
+Vec2? infiniteLineIntersection(Segment a, Segment b) {
+  final r = a.$2 - a.$1;
+  final s = b.$2 - b.$1;
+  final denom = r.x * s.y - r.y * s.x;
+  if (denom.abs() < 1e-12) return null;
+  final qp = b.$1 - a.$1;
+  final t = (qp.x * s.y - qp.y * s.x) / denom;
+  return a.$1 + r * t;
+}
+
 /// Pontos onde os contornos de [a] e [b] se cruzam.
 List<Vec2> shapeIntersections(Shape a, Shape b) {
   final out = <Vec2>[];
@@ -309,6 +331,38 @@ sealed class Shape {
           style: style,
           center: Vec2.fromJson(json['c']),
           radius: (json['r'] as num).toDouble(),
+        );
+      case 'arc':
+        return ArcShape(
+          id: id,
+          layer: layer,
+          style: style,
+          center: Vec2.fromJson(json['c']),
+          radius: (json['r'] as num).toDouble(),
+          start: (json['a0'] as num).toDouble(),
+          end: (json['a1'] as num).toDouble(),
+        );
+      case 'poly':
+        return PolylineShape(
+          id: id,
+          layer: layer,
+          style: style,
+          points: [for (final p in json['pts'] as List) Vec2.fromJson(p)],
+          closed: json['closed'] as bool? ?? false,
+        );
+      case 'dim':
+        return DimensionShape(
+          id: id,
+          layer: layer,
+          style: style,
+          dimKind: DimKind.fromName(json['dk'] as String?),
+          p1: Vec2.fromJson(json['p1']),
+          p2: Vec2.fromJson(json['p2']),
+          p3: json['p3'] == null ? null : Vec2.fromJson(json['p3']),
+          place: Vec2.fromJson(json['pl']),
+          text: json['txt'] as String?,
+          decimals: (json['dec'] as num?)?.toInt() ?? 1,
+          textSize: (json['ts'] as num?)?.toDouble() ?? 13,
         );
       default:
         throw FormatException('Tipo de objeto desconhecido: ${json['type']}');
@@ -612,6 +666,778 @@ class CircleShape extends Shape {
         ...style.toJson(),
         'c': center.toJson(),
         'r': radius,
+      };
+}
+
+const _twoPi = 2 * math.pi;
+
+/// Normaliza um ângulo para [0, 2π).
+double normalizeAngle(double a) {
+  var r = a % _twoPi;
+  if (r < 0) r += _twoPi;
+  return r >= _twoPi ? 0 : r;
+}
+
+/// Ângulo (radianos, anti-horário na tela, 0 = direita) de [p] visto de [c].
+double angleOf(Vec2 c, Vec2 p) => math.atan2(-(p.y - c.y), p.x - c.x);
+
+/// Ponto do círculo de centro [c] e raio [r] no ângulo [t] (anti-horário na tela).
+Vec2 pointOnCircle(Vec2 c, double r, double t) =>
+    Vec2(c.x + r * math.cos(t), c.y - r * math.sin(t));
+
+List<Segment> _arcChords(Vec2 c, double r, double start, double sweep) {
+  final n = math.max(2, (sweep / (math.pi / 60)).ceil());
+  final out = <Segment>[];
+  var prev = pointOnCircle(c, r, start);
+  for (var i = 1; i <= n; i++) {
+    final next = pointOnCircle(c, r, start + sweep * i / n);
+    out.add((prev, next));
+    prev = next;
+  }
+  return out;
+}
+
+/// Arco de círculo, sempre percorrido do ângulo [start] ao [end] no sentido
+/// anti-horário (ângulos em radianos, 0 = direita, anti-horário na tela).
+class ArcShape extends Shape {
+  const ArcShape({
+    required super.id,
+    required super.layer,
+    super.style,
+    required this.center,
+    required this.radius,
+    required this.start,
+    required this.end,
+  });
+
+  final Vec2 center;
+  final double radius;
+  final double start;
+  final double end;
+
+  /// Arco que passa por [p1], [pm] e [p2] (nessa ordem). Null se os três
+  /// pontos estiverem alinhados.
+  static ArcShape? throughPoints({
+    required String id,
+    required int layer,
+    ShapeStyle style = const ShapeStyle(),
+    required Vec2 p1,
+    required Vec2 pm,
+    required Vec2 p2,
+  }) {
+    final d = 2 * (p1.x * (pm.y - p2.y) + pm.x * (p2.y - p1.y) + p2.x * (p1.y - pm.y));
+    if (d.abs() < 1e-9) return null;
+    final a2 = p1.x * p1.x + p1.y * p1.y;
+    final b2 = pm.x * pm.x + pm.y * pm.y;
+    final c2 = p2.x * p2.x + p2.y * p2.y;
+    final ux = (a2 * (pm.y - p2.y) + b2 * (p2.y - p1.y) + c2 * (p1.y - pm.y)) / d;
+    final uy = (a2 * (p2.x - pm.x) + b2 * (p1.x - p2.x) + c2 * (pm.x - p1.x)) / d;
+    final center = Vec2(ux, uy);
+    final radius = center.distanceTo(p1);
+    if (radius.isNaN || radius.isInfinite || radius < 1e-9) return null;
+    final t1 = angleOf(center, p1);
+    final tm = angleOf(center, pm);
+    final t2 = angleOf(center, p2);
+    final ccw = normalizeAngle(tm - t1) < normalizeAngle(t2 - t1);
+    return ArcShape(
+      id: id,
+      layer: layer,
+      style: style,
+      center: center,
+      radius: radius,
+      start: normalizeAngle(ccw ? t1 : t2),
+      end: normalizeAngle(ccw ? t2 : t1),
+    );
+  }
+
+  /// Arco por centro, ponto inicial (define raio e ângulo inicial) e um ponto
+  /// que define o ângulo final, no sentido anti-horário.
+  static ArcShape? fromCenter({
+    required String id,
+    required int layer,
+    ShapeStyle style = const ShapeStyle(),
+    required Vec2 center,
+    required Vec2 from,
+    required Vec2 to,
+  }) {
+    final r = center.distanceTo(from);
+    if (r < 1e-9 || center.distanceTo(to) < 1e-9) return null;
+    return ArcShape(
+      id: id,
+      layer: layer,
+      style: style,
+      center: center,
+      radius: r,
+      start: normalizeAngle(angleOf(center, from)),
+      end: normalizeAngle(angleOf(center, to)),
+    );
+  }
+
+  /// Abertura do arco em radianos, de (0, 2π].
+  double get sweep {
+    var s = normalizeAngle(end - start);
+    if (s < 1e-12) s = _twoPi;
+    return s;
+  }
+
+  double get length => radius * sweep;
+
+  Vec2 pointAt(double t) => pointOnCircle(center, radius, t);
+  Vec2 get startPoint => pointAt(start);
+  Vec2 get endPoint => pointAt(end);
+  Vec2 get midPoint => pointAt(start + sweep / 2);
+
+  /// O ângulo [t] está dentro do arco.
+  bool containsAngle(double t) => normalizeAngle(t - start) <= sweep + 1e-9;
+
+  ArcShape withParams({Vec2? center, double? radius, double? start, double? end}) => ArcShape(
+        id: id,
+        layer: layer,
+        style: style,
+        center: center ?? this.center,
+        radius: radius ?? this.radius,
+        start: start ?? this.start,
+        end: end ?? this.end,
+      );
+
+  @override
+  String get kind => 'arc';
+
+  @override
+  BBox get bounds {
+    final pts = <Vec2>[startPoint, endPoint];
+    for (var i = 0; i < 4; i++) {
+      final t = i * math.pi / 2;
+      if (containsAngle(t)) pts.add(pointAt(t));
+    }
+    var minX = pts.first.x, maxX = pts.first.x, minY = pts.first.y, maxY = pts.first.y;
+    for (final p in pts) {
+      minX = math.min(minX, p.x);
+      maxX = math.max(maxX, p.x);
+      minY = math.min(minY, p.y);
+      maxY = math.max(maxY, p.y);
+    }
+    return BBox(minX, minY, maxX - minX, maxY - minY);
+  }
+
+  @override
+  List<Vec2> get endpoints => [startPoint, endPoint];
+
+  @override
+  List<Vec2> get midpoints => [midPoint];
+
+  @override
+  List<Vec2> get centers => [center];
+
+  @override
+  List<Segment> get segments => _arcChords(center, radius, start, sweep);
+
+  /// Início, fim e meio do arco: arrastar um deles refaz o arco por 3 pontos.
+  @override
+  List<Vec2> get handles => [startPoint, endPoint, midPoint];
+
+  @override
+  Shape translated(Vec2 d) => withParams(center: center + d);
+
+  @override
+  Shape moveHandle(int index, Vec2 to) {
+    final s = startPoint, e = endPoint, m = midPoint;
+    final ArcShape? result = switch (index) {
+      0 => throughPoints(id: id, layer: layer, style: style, p1: to, pm: m, p2: e),
+      1 => throughPoints(id: id, layer: layer, style: style, p1: s, pm: m, p2: to),
+      2 => throughPoints(id: id, layer: layer, style: style, p1: s, pm: to, p2: e),
+      _ => null,
+    };
+    return result ?? this;
+  }
+
+  @override
+  Shape copyWith({int? layer, ShapeStyle? style}) => ArcShape(
+        id: id,
+        layer: layer ?? this.layer,
+        style: style ?? this.style,
+        center: center,
+        radius: radius,
+        start: start,
+        end: end,
+      );
+
+  @override
+  bool hitTest(Vec2 p, double tolerance) {
+    if ((p.distanceTo(center) - radius).abs() > tolerance) {
+      return false;
+    }
+    if (containsAngle(angleOf(center, p))) return true;
+    return p.distanceTo(startPoint) <= tolerance || p.distanceTo(endPoint) <= tolerance;
+  }
+
+  @override
+  bool touchesBox(BBox box) {
+    for (final s in segments) {
+      if (segmentIntersectsBox(s.$1, s.$2, box)) return true;
+    }
+    return false;
+  }
+
+  @override
+  Map<String, dynamic> toJson() => {
+        'type': 'arc',
+        'id': id,
+        'layer': layer,
+        ...style.toJson(),
+        'c': center.toJson(),
+        'r': radius,
+        'a0': start,
+        'a1': end,
+      };
+}
+
+/// Sequência de segmentos ligados, aberta ou fechada.
+class PolylineShape extends Shape {
+  const PolylineShape({
+    required super.id,
+    required super.layer,
+    super.style,
+    required this.points,
+    this.closed = false,
+  });
+
+  final List<Vec2> points;
+  final bool closed;
+
+  int get vertexCount => points.length;
+  int get segmentCount => closed ? points.length : math.max(points.length - 1, 0);
+
+  Vec2 _end(int i) => points[(i + 1) % points.length];
+
+  double get length {
+    var sum = 0.0;
+    for (var i = 0; i < segmentCount; i++) {
+      sum += points[i].distanceTo(_end(i));
+    }
+    return sum;
+  }
+
+  /// Menor número de vértices que a polilinha pode ter.
+  int get minVertices => closed ? 3 : 2;
+
+  PolylineShape withPoints(List<Vec2> pts, {bool? closed}) => PolylineShape(
+        id: id,
+        layer: layer,
+        style: style,
+        points: List.unmodifiable(pts),
+        closed: closed ?? this.closed,
+      );
+
+  /// Insere um vértice em [p], no segmento [segment] (entre os vértices
+  /// [segment] e [segment] + 1).
+  PolylineShape withVertexInserted(int segment, Vec2 p) {
+    final pts = List<Vec2>.of(points)..insert(segment + 1, p);
+    return withPoints(pts);
+  }
+
+  /// Sem o vértice [index], ou null se sobrariam vértices de menos.
+  PolylineShape? withoutVertex(int index) {
+    if (points.length <= minVertices || index < 0 || index >= points.length) return null;
+    return withPoints(List<Vec2>.of(points)..removeAt(index));
+  }
+
+  @override
+  String get kind => 'poly';
+
+  @override
+  BBox get bounds {
+    var minX = points.first.x, maxX = points.first.x, minY = points.first.y, maxY = points.first.y;
+    for (final p in points) {
+      minX = math.min(minX, p.x);
+      maxX = math.max(maxX, p.x);
+      minY = math.min(minY, p.y);
+      maxY = math.max(maxY, p.y);
+    }
+    return BBox(minX, minY, maxX - minX, maxY - minY);
+  }
+
+  @override
+  List<Vec2> get endpoints => points;
+
+  @override
+  List<Vec2> get midpoints => [
+        for (var i = 0; i < segmentCount; i++)
+          Vec2((points[i].x + _end(i).x) / 2, (points[i].y + _end(i).y) / 2),
+      ];
+
+  @override
+  List<Vec2> get centers => const [];
+
+  @override
+  List<Segment> get segments => [for (var i = 0; i < segmentCount; i++) (points[i], _end(i))];
+
+  /// Vértices (0..n-1) e, depois, os pontos médios dos segmentos (n..).
+  @override
+  List<Vec2> get handles => [...points, ...midpoints];
+
+  @override
+  Shape translated(Vec2 d) => withPoints([for (final p in points) p + d]);
+
+  @override
+  Shape moveHandle(int index, Vec2 to) {
+    if (index < 0 || index >= points.length) return this;
+    return withPoints(List<Vec2>.of(points)..[index] = to);
+  }
+
+  @override
+  Shape copyWith({int? layer, ShapeStyle? style}) => PolylineShape(
+        id: id,
+        layer: layer ?? this.layer,
+        style: style ?? this.style,
+        points: points,
+        closed: closed,
+      );
+
+  @override
+  bool hitTest(Vec2 p, double tolerance) {
+    for (final s in segments) {
+      if (distanceToSegment(p, s.$1, s.$2) <= tolerance) return true;
+    }
+    return false;
+  }
+
+  @override
+  bool touchesBox(BBox box) {
+    for (final s in segments) {
+      if (segmentIntersectsBox(s.$1, s.$2, box)) return true;
+    }
+    return false;
+  }
+
+  @override
+  Map<String, dynamic> toJson() => {
+        'type': 'poly',
+        'id': id,
+        'layer': layer,
+        ...style.toJson(),
+        'pts': [for (final p in points) p.toJson()],
+        'closed': closed,
+      };
+}
+
+/// Tipos de cota.
+enum DimKind {
+  aligned,
+  horizontal,
+  vertical,
+  radius,
+  diameter,
+  angular;
+
+  static DimKind fromName(String? name) =>
+      DimKind.values.firstWhere((k) => k.name == name, orElse: () => DimKind.aligned);
+}
+
+/// Ponta de seta: [tip] é a ponta e [dir] a direção para onde ela aponta.
+class DimArrow {
+  const DimArrow(this.tip, this.dir);
+  final Vec2 tip;
+  final Vec2 dir;
+}
+
+/// Arco da cota angular.
+class DimArc {
+  const DimArc(this.center, this.radius, this.start, this.sweep);
+  final Vec2 center;
+  final double radius;
+  final double start;
+  final double sweep;
+}
+
+/// Desenho calculado de uma cota (tudo em mm, exceto os deslocamentos do texto,
+/// que a tela aplica em pixels).
+class DimGeometry {
+  const DimGeometry({
+    required this.lines,
+    required this.arrows,
+    required this.textAt,
+    required this.textAngle,
+    required this.textShift,
+    this.arc,
+  });
+
+  final List<Segment> lines;
+  final List<DimArrow> arrows;
+  final Vec2 textAt;
+
+  /// Rotação do texto na tela, em radianos (horário, y para baixo).
+  final double textAngle;
+
+  /// Direção (unitária, na tela) para afastar o texto da linha.
+  final Vec2 textShift;
+  final DimArc? arc;
+}
+
+/// Ângulo de leitura: mantém o texto de cabeça para cima.
+double _readableAngle(double ang) {
+  var a = ang;
+  if (a >= math.pi / 2 - 1e-9) a -= math.pi;
+  if (a < -math.pi / 2 - 1e-9) a += math.pi;
+  return a;
+}
+
+Segment? _extension(Vec2 from, Vec2 to) {
+  final d = to - from;
+  final len = d.length;
+  if (len < 1e-9) return null;
+  return (from, to + d * (0.1));
+}
+
+/// Cota. Objeto independente: guarda os pontos medidos e não acompanha o
+/// objeto medido se ele for movido depois.
+///
+/// - alinhada/horizontal/vertical: [p1], [p2] medidos e [place] define onde
+///   passa a linha de cota;
+/// - raio/diâmetro: [p1] é o centro e [p2] um ponto do círculo;
+/// - angular: [p1] é o vértice, [p2] e [p3] pontos sobre os dois lados e
+///   [place] define o raio do arco (e qual dos dois ângulos é medido).
+class DimensionShape extends Shape {
+  const DimensionShape({
+    required super.id,
+    required super.layer,
+    super.style,
+    required this.dimKind,
+    required this.p1,
+    required this.p2,
+    this.p3,
+    required this.place,
+    this.text,
+    this.decimals = 1,
+    this.textSize = 13,
+  });
+
+  final DimKind dimKind;
+  final Vec2 p1;
+  final Vec2 p2;
+  final Vec2? p3;
+  final Vec2 place;
+
+  /// Texto digitado pelo usuário; nulo = valor medido.
+  final String? text;
+  final int decimals;
+
+  /// Tamanho do texto em pixels.
+  final double textSize;
+
+  DimensionShape copyDim({
+    DimKind? dimKind,
+    Vec2? p1,
+    Vec2? p2,
+    Vec2? p3,
+    Vec2? place,
+    String? text,
+    bool clearText = false,
+    int? decimals,
+    double? textSize,
+  }) =>
+      DimensionShape(
+        id: id,
+        layer: layer,
+        style: style,
+        dimKind: dimKind ?? this.dimKind,
+        p1: p1 ?? this.p1,
+        p2: p2 ?? this.p2,
+        p3: p3 ?? this.p3,
+        place: place ?? this.place,
+        text: clearText ? null : (text ?? this.text),
+        decimals: decimals ?? this.decimals,
+        textSize: textSize ?? this.textSize,
+      );
+
+  bool get isAngle => dimKind == DimKind.angular;
+  bool get isLinear =>
+      dimKind == DimKind.aligned || dimKind == DimKind.horizontal || dimKind == DimKind.vertical;
+
+  /// Valor medido: mm (comprimentos) ou graus (cota angular).
+  double get value => switch (dimKind) {
+        DimKind.aligned => p1.distanceTo(p2),
+        DimKind.horizontal => (p2.x - p1.x).abs(),
+        DimKind.vertical => (p2.y - p1.y).abs(),
+        DimKind.radius => p1.distanceTo(p2),
+        DimKind.diameter => 2 * p1.distanceTo(p2),
+        DimKind.angular => _angular().sweep * 180 / math.pi,
+      };
+
+  /// Distância (mm) da linha de cota aos pontos medidos, nas cotas lineares.
+  double get offsetDistance {
+    switch (dimKind) {
+      case DimKind.horizontal:
+        return (place.y - p1.y).abs();
+      case DimKind.vertical:
+        return (place.x - p1.x).abs();
+      case DimKind.aligned:
+        final u = (p2 - p1).unit;
+        return ((place - p1).dot(Vec2(-u.y, u.x))).abs();
+      default:
+        return 0;
+    }
+  }
+
+  /// Cota com a linha de cota a [distance] mm dos pontos medidos (mesmo lado).
+  DimensionShape withOffsetDistance(double distance) {
+    final v = distance < 0 ? 0.0 : distance;
+    switch (dimKind) {
+      case DimKind.horizontal:
+        final sign = place.y >= p1.y ? 1.0 : -1.0;
+        return copyDim(place: Vec2(place.x, p1.y + sign * v));
+      case DimKind.vertical:
+        final sign = place.x >= p1.x ? 1.0 : -1.0;
+        return copyDim(place: Vec2(p1.x + sign * v, place.y));
+      case DimKind.aligned:
+        final u = (p2 - p1).unit;
+        final n = Vec2(-u.y, u.x);
+        final off = (place - p1).dot(n);
+        final sign = off >= 0 ? 1.0 : -1.0;
+        return copyDim(place: place + n * (sign * v - off));
+      default:
+        return this;
+    }
+  }
+
+  /// Texto da cota. [fmt] formata um número com N casas; [fromMm] converte
+  /// mm para a unidade do desenho.
+  String label(String Function(double value, int decimals) fmt, double Function(double) fromMm) {
+    final custom = text;
+    if (custom != null && custom.trim().isNotEmpty) return custom;
+    return switch (dimKind) {
+      DimKind.radius => 'R${fmt(fromMm(value), decimals)}',
+      DimKind.diameter => 'Ø${fmt(fromMm(value), decimals)}',
+      DimKind.angular => '${fmt(value, decimals)}°',
+      _ => fmt(fromMm(value), decimals),
+    };
+  }
+
+  DimArc _angular() {
+    final v = p1;
+    final q3 = p3 ?? p2;
+    final a2 = angleOf(v, p2);
+    final a3 = angleOf(v, q3);
+    final ap = angleOf(v, place);
+    final d = normalizeAngle(a3 - a2);
+    var radius = place.distanceTo(v);
+    if (radius < 1e-9) radius = math.max(v.distanceTo(p2), 1);
+    if (normalizeAngle(ap - a2) <= d) return DimArc(v, radius, a2, d);
+    return DimArc(v, radius, a3, _twoPi - d);
+  }
+
+  DimGeometry get geometry {
+    switch (dimKind) {
+      case DimKind.aligned || DimKind.horizontal || DimKind.vertical:
+        final Vec2 a;
+        final Vec2 b;
+        if (dimKind == DimKind.aligned) {
+          final u = (p2 - p1).unit;
+          final n = Vec2(-u.y, u.x);
+          final off = (place - p1).dot(n);
+          a = p1 + n * off;
+          b = p2 + n * off;
+        } else if (dimKind == DimKind.horizontal) {
+          a = Vec2(p1.x, place.y);
+          b = Vec2(p2.x, place.y);
+        } else {
+          a = Vec2(place.x, p1.y);
+          b = Vec2(place.x, p2.y);
+        }
+        final lines = <Segment>[];
+        final e1 = _extension(p1, a);
+        final e2 = _extension(p2, b);
+        if (e1 != null) lines.add(e1);
+        if (e2 != null) lines.add(e2);
+        lines.add((a, b));
+        final ab = b - a;
+        final len = ab.length;
+        final u = ab.unit;
+        final ang = _readableAngle(len < 1e-9 ? 0 : math.atan2(ab.y, ab.x));
+        return DimGeometry(
+          lines: lines,
+          arrows: len < 1e-9 ? const [] : [DimArrow(a, u * -1), DimArrow(b, u)],
+          textAt: Vec2((a.x + b.x) / 2, (a.y + b.y) / 2),
+          textAngle: ang,
+          textShift: Vec2(math.sin(ang), -math.cos(ang)),
+        );
+      case DimKind.radius:
+        final u = (p2 - p1).unit;
+        final ang = _readableAngle(math.atan2(u.y, u.x));
+        return DimGeometry(
+          lines: [(p1, p2)],
+          arrows: [DimArrow(p2, u)],
+          textAt: Vec2((p1.x + p2.x) / 2, (p1.y + p2.y) / 2),
+          textAngle: ang,
+          textShift: Vec2(math.sin(ang), -math.cos(ang)),
+        );
+      case DimKind.diameter:
+        final u = (p2 - p1).unit;
+        final q = p1 * 2 - p2;
+        final ang = _readableAngle(math.atan2(u.y, u.x));
+        return DimGeometry(
+          lines: [(q, p2)],
+          arrows: [DimArrow(p2, u), DimArrow(q, u * -1)],
+          textAt: p1,
+          textAngle: ang,
+          textShift: Vec2(math.sin(ang), -math.cos(ang)),
+        );
+      case DimKind.angular:
+        final arc = _angular();
+        final v = arc.center;
+        final q3 = p3 ?? p2;
+        final startPt = pointOnCircle(v, arc.radius, arc.start);
+        final endPt = pointOnCircle(v, arc.radius, arc.start + arc.sweep);
+        final a2 = angleOf(v, p2);
+        // O ponto de cada lado que corresponde ao início do arco.
+        final startsAtP2 = normalizeAngle(a2 - arc.start).abs() < 1e-6 ||
+            (normalizeAngle(a2 - arc.start) - _twoPi).abs() < 1e-6;
+        final sideStart = startsAtP2 ? p2 : q3;
+        final sideEnd = startsAtP2 ? q3 : p2;
+        final lines = <Segment>[
+          ..._arcChords(v, arc.radius, arc.start, arc.sweep),
+        ];
+        if (v.distanceTo(sideStart) < arc.radius) lines.add((sideStart, startPt));
+        if (v.distanceTo(sideEnd) < arc.radius) lines.add((sideEnd, endPt));
+        final tStart = Vec2(-math.sin(arc.start), -math.cos(arc.start));
+        final endAngle = arc.start + arc.sweep;
+        final tEnd = Vec2(-math.sin(endAngle), -math.cos(endAngle));
+        final mid = arc.start + arc.sweep / 2;
+        return DimGeometry(
+          lines: lines,
+          arrows: [DimArrow(startPt, tStart * -1), DimArrow(endPt, tEnd)],
+          textAt: pointOnCircle(v, arc.radius, mid),
+          textAngle: 0,
+          textShift: Vec2(math.cos(mid), -math.sin(mid)),
+          arc: arc,
+        );
+    }
+  }
+
+  @override
+  String get kind => 'dim';
+
+  @override
+  BBox get bounds {
+    final g = geometry;
+    final pts = <Vec2>[g.textAt];
+    for (final s in g.lines) {
+      pts
+        ..add(s.$1)
+        ..add(s.$2);
+    }
+    var minX = pts.first.x, maxX = pts.first.x, minY = pts.first.y, maxY = pts.first.y;
+    for (final p in pts) {
+      minX = math.min(minX, p.x);
+      maxX = math.max(maxX, p.x);
+      minY = math.min(minY, p.y);
+      maxY = math.max(maxY, p.y);
+    }
+    return BBox(minX, minY, maxX - minX, maxY - minY);
+  }
+
+  // Cotas não participam da captura (snap).
+  @override
+  List<Vec2> get endpoints => const [];
+
+  @override
+  List<Vec2> get midpoints => const [];
+
+  @override
+  List<Vec2> get centers => const [];
+
+  @override
+  List<Segment> get segments => geometry.lines;
+
+  @override
+  List<Vec2> get handles => switch (dimKind) {
+        DimKind.radius || DimKind.diameter => [p2],
+        DimKind.angular => [p1, p2, p3 ?? p2, place],
+        _ => [p1, p2, place],
+      };
+
+  @override
+  Shape translated(Vec2 d) => copyDim(
+        p1: p1 + d,
+        p2: p2 + d,
+        p3: p3 == null ? null : p3! + d,
+        place: place + d,
+      );
+
+  @override
+  Shape moveHandle(int index, Vec2 to) {
+    switch (dimKind) {
+      case DimKind.radius || DimKind.diameter:
+        if (index != 0) return this;
+        final r = p1.distanceTo(p2);
+        final moved = p1 + (to - p1).unit * r;
+        return copyDim(p2: moved, place: moved);
+      case DimKind.angular:
+        return switch (index) {
+          0 => copyDim(p1: to),
+          1 => copyDim(p2: to),
+          2 => copyDim(p3: to),
+          3 => copyDim(place: to),
+          _ => this,
+        };
+      default:
+        return switch (index) {
+          0 => copyDim(p1: to),
+          1 => copyDim(p2: to),
+          2 => copyDim(place: to),
+          _ => this,
+        };
+    }
+  }
+
+  @override
+  Shape copyWith({int? layer, ShapeStyle? style}) => DimensionShape(
+        id: id,
+        layer: layer ?? this.layer,
+        style: style ?? this.style,
+        dimKind: dimKind,
+        p1: p1,
+        p2: p2,
+        p3: p3,
+        place: place,
+        text: text,
+        decimals: decimals,
+        textSize: textSize,
+      );
+
+  @override
+  bool hitTest(Vec2 p, double tolerance) {
+    final g = geometry;
+    if (p.distanceTo(g.textAt) <= tolerance * 3) return true;
+    for (final s in g.lines) {
+      if (distanceToSegment(p, s.$1, s.$2) <= tolerance) return true;
+    }
+    return false;
+  }
+
+  @override
+  bool touchesBox(BBox box) {
+    if (box.contains(geometry.textAt)) return true;
+    for (final s in geometry.lines) {
+      if (segmentIntersectsBox(s.$1, s.$2, box)) return true;
+    }
+    return false;
+  }
+
+  @override
+  Map<String, dynamic> toJson() => {
+        'type': 'dim',
+        'id': id,
+        'layer': layer,
+        ...style.toJson(),
+        'dk': dimKind.name,
+        'p1': p1.toJson(),
+        'p2': p2.toJson(),
+        if (p3 != null) 'p3': p3!.toJson(),
+        'pl': place.toJson(),
+        if (text != null) 'txt': text,
+        'dec': decimals,
+        'ts': textSize,
       };
 }
 

@@ -10,6 +10,7 @@ import '../l10n/app_localizations.dart';
 import 'adaptive.dart';
 import 'dialogs.dart';
 import 'labels.dart';
+import 'commands_page.dart';
 import 'shortcuts_page.dart';
 import 'thumbnail.dart';
 
@@ -137,6 +138,11 @@ class _Sidebar extends StatelessWidget {
             onTap: () => showHelpDialog(context),
           ),
           _FooterButton(
+            icon: Icons.terminal,
+            label: l.commandsOpen,
+            onTap: () => showCommandsPage(context),
+          ),
+          _FooterButton(
             icon: Icons.keyboard_outlined,
             label: l.shortcuts,
             onTap: () => showShortcutsPage(context),
@@ -197,6 +203,11 @@ class _PortraitHeader extends StatelessWidget {
                 tooltip: l.help,
                 icon: const Icon(Icons.help_outline),
                 onPressed: () => showHelpDialog(context),
+              ),
+              IconButton(
+                tooltip: l.commandsOpen,
+                icon: const Icon(Icons.terminal),
+                onPressed: () => showCommandsPage(context),
               ),
               IconButton(
                 tooltip: l.shortcuts,

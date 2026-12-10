@@ -9,10 +9,12 @@ import 'editor_controller.dart';
 
 /// Desenha grade, folha, objetos, seleção, pré-visualização e indicador de snap.
 class CadPainter extends CustomPainter {
-  CadPainter({required this.controller, required this.colors}) : super(repaint: controller);
+  CadPainter({required this.controller, required this.colors, required this.locale})
+      : super(repaint: controller);
 
   final EditorController controller;
   final CadColors colors;
+  final String locale;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -25,13 +27,14 @@ class CadPainter extends CustomPainter {
 
     // Objetos, na ordem de criação.
     final doc = c.document;
+    final labeler = dimLabeler(doc.unit, locale);
     for (final shape in doc.visibleShapes) {
       final paint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = shapeWidth(doc, shape)
         ..strokeCap = StrokeCap.round
         ..color = shapeColor(colors, doc, shape);
-      drawShape(canvas, shape, toScreen, c.scale, paint, shape.style.dash);
+      drawShape(canvas, shape, toScreen, c.scale, paint, shape.style.dash, labeler: labeler);
     }
 
     // Seleção: contorno em destaque.
@@ -48,6 +51,7 @@ class CadPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round
           ..color = colors.accent,
         shape.style.dash,
+        labeler: labeler,
       );
     }
 
@@ -60,15 +64,19 @@ class CadPainter extends CustomPainter {
         ..strokeWidth = 1.4
         ..color = colors.accent;
       final handles = single.handles;
+      final vertex = c.selectedVertex;
       for (var i = 0; i < handles.length; i++) {
         final center = toScreen(handles[i]);
-        final isSplit = single is LineShape && i == 2;
-        if (isSplit) {
+        final isRound = (single is LineShape && i == 2) ||
+            (single is ArcShape && i == 2) ||
+            (single is PolylineShape && i >= single.vertexCount) ||
+            (single is DimensionShape && i == handles.length - 1 && single.isLinear);
+        if (isRound) {
           canvas.drawCircle(center, 4.5, fill);
           canvas.drawCircle(center, 4.5, edge);
         } else {
           final rect = Rect.fromCenter(center: center, width: 9, height: 9);
-          canvas.drawRect(rect, fill);
+          canvas.drawRect(rect, vertex == i ? Paint()..color = colors.accent : fill);
           canvas.drawRect(rect, edge);
         }
       }
@@ -76,15 +84,20 @@ class CadPainter extends CustomPainter {
 
     // Pré-visualização do objeto sendo desenhado.
     final draft = c.draft;
-    if (draft != null) {
-      paintDashed(
-        canvas,
-        shapePath(draft, toScreen, c.scale),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4
-          ..color = colors.accent,
-      );
+    final draftPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..color = colors.accent;
+    if (draft is DimensionShape) {
+      paintShape(canvas, draft, toScreen, c.scale, draftPaint, labeler: labeler);
+    } else if (draft != null) {
+      paintDashed(canvas, shapePath(draft, toScreen, c.scale), draftPaint);
+    }
+
+    // Pontos já clicados (arco, polilinha, cota).
+    final dot = Paint()..color = colors.accent;
+    for (final p in c.pendingPoints) {
+      canvas.drawCircle(toScreen(p), 3.5, dot);
     }
 
     // Caixa de seleção.
@@ -183,5 +196,7 @@ class CadPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(CadPainter oldDelegate) =>
-      oldDelegate.colors != colors || oldDelegate.controller != controller;
+      oldDelegate.colors != colors ||
+      oldDelegate.controller != controller ||
+      oldDelegate.locale != locale;
 }

@@ -1,13 +1,35 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 import '../core/document.dart';
 import '../core/geometry.dart';
 import '../core/theme.dart';
+import '../core/units.dart';
 
 /// Converte um ponto do desenho (mm) para a posição na tela (px).
 typedef ToScreen = Offset Function(Vec2 p);
+
+/// Texto mostrado numa cota.
+typedef DimLabeler = String Function(DimensionShape dim);
+
+/// Formata as cotas na unidade do desenho, com o separador decimal do idioma.
+DimLabeler dimLabeler(LengthUnit unit, String locale) {
+  String fmt(double value, int decimals) {
+    final format = NumberFormat.decimalPatternDigits(locale: locale, decimalDigits: decimals);
+    format.turnOffGrouping();
+    final v = value.abs() < 0.5 / math.pow(10, decimals) ? 0.0 : value;
+    return format.format(v);
+  }
+
+  return (dim) => dim.label(fmt, unit.fromMm);
+}
+
+/// Cor das cotas quando o usuário não escolheu outra.
+Color dimensionColor(CadColors colors) => colors.canvas.computeLuminance() < 0.5
+    ? const Color(0xFF3CC9A0)
+    : const Color(0xFF0E8F6E);
 
 /// Cor padrão de uma camada: a escolhida pelo usuário ou a do tema.
 Color layerBaseColor(CadColors colors, Layer layer) {
@@ -33,12 +55,14 @@ double layerDefaultWidth(Layer layer) => switch (layer.builtin) {
 Color shapeColor(CadColors colors, SketchDocument doc, Shape shape) {
   final custom = shape.style.color;
   if (custom != null) return Color(custom);
+  if (shape is DimensionShape) return dimensionColor(colors);
   return layerBaseColor(colors, doc.layers[shape.layer]);
 }
 
 /// Espessura final (px) de um objeto: a própria ou a da camada.
 double shapeWidth(SketchDocument doc, Shape shape) =>
-    shape.style.width ?? layerDefaultWidth(doc.layers[shape.layer]);
+    shape.style.width ??
+    (shape is DimensionShape ? 1.2 : layerDefaultWidth(doc.layers[shape.layer]));
 
 /// Desenha o objeto com o traço (contínuo, tracejado ou pontilhado) pedido.
 void drawShape(
@@ -47,8 +71,13 @@ void drawShape(
   ToScreen toScreen,
   double scale,
   Paint paint,
-  LineDash dash,
-) {
+  LineDash dash, {
+  DimLabeler? labeler,
+}) {
+  if (shape is DimensionShape) {
+    paintShape(canvas, shape, toScreen, scale, paint, labeler: labeler);
+    return;
+  }
   switch (dash) {
     case LineDash.solid:
       paintShape(canvas, shape, toScreen, scale, paint);
@@ -60,8 +89,21 @@ void drawShape(
   }
 }
 
-void paintShape(Canvas canvas, Shape shape, ToScreen toScreen, double scale, Paint paint) {
+void paintShape(
+  Canvas canvas,
+  Shape shape,
+  ToScreen toScreen,
+  double scale,
+  Paint paint, {
+  DimLabeler? labeler,
+}) {
   switch (shape) {
+    case ArcShape arc:
+      canvas.drawPath(shapePath(arc, toScreen, scale), paint);
+    case PolylineShape poly:
+      canvas.drawPath(shapePath(poly, toScreen, scale), paint);
+    case DimensionShape dim:
+      paintDimension(canvas, dim, toScreen, paint, labeler);
     case LineShape line:
       canvas.drawLine(toScreen(line.a), toScreen(line.b), paint);
     case RectShape rect:
@@ -86,8 +128,79 @@ Path shapePath(Shape shape, ToScreen toScreen, double scale) {
       path.addRect(Rect.fromLTWH(o.dx, o.dy, rect.width * scale, rect.height * scale));
     case CircleShape circle:
       path.addOval(Rect.fromCircle(center: toScreen(circle.center), radius: circle.radius * scale));
+    case ArcShape arc:
+      // O Flutter mede ângulos no sentido horário; os nossos são anti-horários.
+      path.addArc(
+        Rect.fromCircle(center: toScreen(arc.center), radius: arc.radius * scale),
+        -(arc.start + arc.sweep),
+        arc.sweep,
+      );
+    case PolylineShape poly:
+      final pts = [for (final p in poly.points) toScreen(p)];
+      path.moveTo(pts.first.dx, pts.first.dy);
+      for (var i = 1; i < pts.length; i++) {
+        path.lineTo(pts[i].dx, pts[i].dy);
+      }
+      if (poly.closed) path.close();
+    case DimensionShape dim:
+      for (final seg in dim.geometry.lines) {
+        final a = toScreen(seg.$1);
+        final b = toScreen(seg.$2);
+        path
+          ..moveTo(a.dx, a.dy)
+          ..lineTo(b.dx, b.dy);
+      }
   }
   return path;
+}
+
+/// Desenha a cota: linhas, setas e o texto (se houver [labeler]).
+void paintDimension(
+  Canvas canvas,
+  DimensionShape dim,
+  ToScreen toScreen,
+  Paint paint,
+  DimLabeler? labeler,
+) {
+  final g = dim.geometry;
+  for (final seg in g.lines) {
+    canvas.drawLine(toScreen(seg.$1), toScreen(seg.$2), paint);
+  }
+  final fill = Paint()
+    ..style = PaintingStyle.fill
+    ..color = paint.color;
+  const arrowLength = 9.0;
+  const arrowHalf = 3.0;
+  for (final arrow in g.arrows) {
+    final tip = toScreen(arrow.tip);
+    final dir = Offset(arrow.dir.x, arrow.dir.y);
+    final back = tip - dir * arrowLength;
+    final normal = Offset(-dir.dy, dir.dx);
+    canvas.drawPath(
+      Path()
+        ..moveTo(tip.dx, tip.dy)
+        ..lineTo(back.dx + normal.dx * arrowHalf, back.dy + normal.dy * arrowHalf)
+        ..lineTo(back.dx - normal.dx * arrowHalf, back.dy - normal.dy * arrowHalf)
+        ..close(),
+      fill,
+    );
+  }
+  if (labeler == null) return;
+  final painter = TextPainter(
+    text: TextSpan(
+      text: labeler(dim),
+      style: TextStyle(color: paint.color, fontSize: dim.textSize, height: 1.1),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final shift = Offset(g.textShift.x, g.textShift.y) * (dim.textSize * 0.65 + 3);
+  final center = toScreen(g.textAt) + shift;
+  canvas
+    ..save()
+    ..translate(center.dx, center.dy)
+    ..rotate(g.textAngle);
+  painter.paint(canvas, Offset(-painter.width / 2, -painter.height / 2));
+  canvas.restore();
 }
 
 /// Desenha [path] tracejado.

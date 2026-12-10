@@ -1,5 +1,5 @@
 name: sketchcad
-description: SketchCAD - app de prototipação e desenho técnico rápido para Windows, macOS, Linux e Android.
+description: SketchCAD - app de prototipação e desenho técnico rápido para Windows, Linux e Android.
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -24,3 +24,5 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+  assets:
+    - assets/icon/icon.png

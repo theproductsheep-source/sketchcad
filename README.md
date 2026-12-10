@@ -1,18 +1,18 @@
 # SketchCAD
 
-App de prototipação e desenho técnico rápido, em Flutter, para **Windows, macOS, Linux e Android**.
+App de prototipação e desenho técnico rápido, em Flutter, para **Windows, Linux e Android**.
 
-> **Estado atual (v0.1):** estrutura do projeto, tela inicial, editor 2D básico, três idiomas
-> (pt-BR, en, es), três unidades (mm, cm, m) e tema claro/escuro.
-> **Este código foi escrito sem acesso ao Flutter SDK, então ainda não foi compilado nem
-> testado.** Os primeiros passos abaixo incluem rodar `flutter analyze` e `flutter test`;
-> é esperado precisar de pequenos ajustes na primeira execução.
+> **Estado atual:** tela inicial, editor 2D (linha, retângulo, círculo, **arco, polilinha,
+> offset e cotas**), barra de comandos, snap configurável, réguas, camadas, atalhos
+> configuráveis, três idiomas (pt-BR, en, es), três unidades (mm, cm, m) e tema claro/escuro.
+> O build e os testes rodam no GitHub Actions (`.github/workflows/build.yml`).
+> **macOS não faz parte das plataformas no momento.**
 
 ## Requisitos
 
 - Flutter 3.27 ou mais novo (Dart 3.5+)
 - Para cada plataforma, o toolchain padrão do Flutter (`flutter doctor`):
-  Visual Studio (Windows), Xcode (macOS), cmake/GTK (Linux), Android Studio/SDK (Android)
+  Visual Studio (Windows), cmake/GTK (Linux), Android Studio/SDK (Android)
 
 ## Primeiros passos
 
@@ -22,8 +22,11 @@ plataforma são geradas pelo Flutter:
 ```bash
 cd sketchcad
 
-# 1. Gera windows/, macos/, linux/ e android/ sem tocar em lib/ e test/
-flutter create . --project-name sketchcad --platforms=windows,macos,linux,android
+# 1. Gera windows/, linux/ e android/ sem tocar em lib/ e test/
+flutter create . --project-name sketchcad --platforms=windows,linux,android
+
+# 1b. Aplica o ícone do app (precisa de Python com Pillow: pip install pillow)
+python3 tool/apply_icons.py
 
 # 2. Baixa as dependências e gera as traduções (lib/l10n/app_localizations*.dart)
 flutter pub get
@@ -34,7 +37,7 @@ flutter analyze
 flutter test
 
 # 4. Roda o app
-flutter run -d windows     # ou macos, linux, ou o id do aparelho Android
+flutter run -d windows     # ou linux, ou o id do aparelho Android
 ```
 
 Observações:
@@ -51,7 +54,9 @@ lib/
   app.dart                MaterialApp, idioma, tema, AppScope (acesso aos controladores)
   core/                   regras do app, sem widgets (fácil de testar)
     units.dart            mm / cm / m: conversão, formatação e leitura por idioma
-    geometry.dart         Vec2, BBox, Shape (linha, retângulo, círculo)
+    geometry.dart         Vec2, BBox, Shape (linha, retângulo, círculo, arco, polilinha, cota)
+    offset.dart           offset (cópia paralela) de cada tipo de objeto
+    commands.dart         tabela de comandos da barra de comandos e interpretação do texto
     document.dart         SketchDocument, modelos, área de trabalho (A4, A3, ilimitada)
     library.dart          lista de recentes e conteúdo dos desenhos
     settings.dart         idioma, tema, unidade padrão e opções do editor (salvos no aparelho)
@@ -66,11 +71,14 @@ lib/
     editor_controller.dart  ferramentas, seleção, vista, snap, desfazer/refazer
     cad_canvas.dart       gestos (um dedo desenha, dois dedos navegam, roda dá zoom)
     cad_painter.dart      grade, folha, objetos, seleção, pré-visualização
+    command_bar.dart      barra de comandos (Enter) e dica/controles da ferramenta ativa
     editor_page.dart      3 layouts do editor + atalhos de teclado
     editor_widgets.dart   barra superior, ferramentas, chips de snap, unidade, zoom
     side_panel.dart       propriedades editáveis, estilo (cor, espessura, traço) e camadas
     rulers.dart           réguas horizontal e vertical na unidade do desenho
-test/                     unidades, geometria, editor, biblioteca e telas
+tool/apply_icons.py       aplica o ícone em android/, windows/ e linux/ (rodar após flutter create)
+assets/icon/              ícone do app (icon.svg é o original)
+test/                     unidades, geometria, comandos, ferramentas, editor, biblioteca e telas
 ```
 
 ## Decisões de projeto
@@ -98,6 +106,26 @@ test/                     unidades, geometria, editor, biblioteca e telas
 | Mover a vista | dois dedos, ou ferramenta Mover | ferramenta Mover (H) ou botão do meio do mouse |
 | Zoom | pinça | roda do mouse |
 
+### Barra de comandos
+
+No editor, **Enter** abre a barra de comandos (ou o botão `>_` da barra superior). Digite um comando
+e aperte Enter: `line`, `rect`, `circle`, `arc`, `polyline`, `offset 20`, `dim`, `dimr`, `grid off`,
+`unit mm`... **Tab** completa, **↑/↓** repetem comandos, **Esc** fecha. Cada comando tem
+abreviação e nomes em português e espanhol. A lista completa, com exemplos e atalhos, está na
+página **Comandos** da tela inicial (também em `?` na barra).
+
+### Ferramentas por cliques
+
+- **Arco (A):** 3 pontos (início, ponto por onde passa, fim) ou, com `arc c`, centro, início e fim.
+- **Polilinha (P):** cada clique é um vértice; Enter ou duplo clique conclui, **C** fecha,
+  Backspace volta um vértice. Com ela selecionada, arraste os pontos médios para criar vértices e
+  use Delete para apagar o vértice escolhido.
+- **Offset (O):** informe a distância (`offset 20` ou o campo da barra de dicas), clique no objeto e
+  no lado desejado. Vale para linha, retângulo, círculo, arco e polilinha (cantos em esquadro).
+  Casos que se cruzariam sozinhos mostram um aviso na primeira versão.
+- **Cotas (D):** alinhada, horizontal, vertical, raio, diâmetro e angular. Cada cota é um objeto
+  próprio e, por enquanto, **não acompanha** o objeto medido se ele for movido.
+
 Os atalhos de teclado são configuráveis: **Atalhos de teclado**, na tela inicial ou nas
 configurações. Cada ação aceita vários atalhos, com aviso de conflito e botão para restaurar o padrão.
 
@@ -106,7 +134,7 @@ configurações. Cada ação aceita vários atalhos, com aviso de conflito e bot
 1. **Abrir arquivo do dispositivo** e importar/exportar **DXF, SVG, PDF** (o botão mostra um aviso).
 2. **Salvar em arquivos `.skcad` no disco.** Hoje os desenhos ficam em `shared_preferences`
    (`library.dart`), o que serve para testar, mas não para desenhos grandes.
-3. Ferramentas de **arco, polilinha, cota e texto**.
+3. Ferramenta de **texto** e cotas associadas ao objeto medido.
 4. **Restrições**, blocos reutilizáveis, múltiplas folhas.
 5. Ajuste fino de **desempenho** para milhares de objetos (estrutura espacial).
 6. Layout do **tablet** na vertical (hoje usa o layout de desktop).

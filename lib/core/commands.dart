@@ -1,0 +1,178 @@
+import 'shortcuts.dart';
+
+/// Grupos da página de comandos.
+enum CommandGroup { tools, draw, modify, dimension, view, snap }
+
+/// Comandos que podem ser digitados na barra de comandos.
+enum CommandId {
+  select,
+  pan,
+  line,
+  rect,
+  circle,
+  arc,
+  polyline,
+  offset,
+  undo,
+  redo,
+  erase,
+  selectAll,
+  dim,
+  dimH,
+  dimV,
+  dimR,
+  dimD,
+  dimA,
+  zoomIn,
+  zoomOut,
+  fit,
+  rulers,
+  unit,
+  grid,
+  snap,
+  endpoint,
+  midpoint,
+  center,
+  intersection,
+  ortho,
+  help,
+}
+
+/// Definição de um comando: nome principal, abreviação, nomes extras
+/// (português e espanhol), exemplo e o atalho de teclado correspondente.
+class CommandDef {
+  const CommandDef(
+    this.id,
+    this.group,
+    this.name, {
+    this.abbr,
+    this.alt = const [],
+    this.example,
+    this.shortcut,
+  });
+
+  final CommandId id;
+  final CommandGroup group;
+  final String name;
+  final String? abbr;
+  final List<String> alt;
+  final String? example;
+  final AppAction? shortcut;
+
+  Iterable<String> get allNames => [name, if (abbr != null) abbr!, ...alt];
+
+  bool matches(String token) => allNames.any((n) => n == token);
+}
+
+/// A tabela única de comandos: a barra de comandos e a página "Comandos"
+/// leem dela.
+const commandTable = <CommandDef>[
+  CommandDef(CommandId.select, CommandGroup.tools, 'select',
+      abbr: 'sel', alt: ['selecionar', 'seleccionar'], shortcut: AppAction.toolSelect),
+  CommandDef(CommandId.pan, CommandGroup.tools, 'pan',
+      alt: ['mover', 'desplazar'], shortcut: AppAction.toolPan),
+  CommandDef(CommandId.line, CommandGroup.draw, 'line',
+      abbr: 'l', alt: ['linha', 'linea'], shortcut: AppAction.toolLine),
+  CommandDef(CommandId.rect, CommandGroup.draw, 'rect',
+      abbr: 'rec', alt: ['rectangle', 'retangulo', 'rectangulo'], shortcut: AppAction.toolRect),
+  CommandDef(CommandId.circle, CommandGroup.draw, 'circle',
+      abbr: 'c', alt: ['circulo', 'círculo'], shortcut: AppAction.toolCircle),
+  CommandDef(CommandId.arc, CommandGroup.draw, 'arc',
+      abbr: 'ar', alt: ['arco'], example: 'arc  ·  arc c', shortcut: AppAction.toolArc),
+  CommandDef(CommandId.polyline, CommandGroup.draw, 'polyline',
+      abbr: 'pl', alt: ['polilinha', 'polilinea', 'polilínea'], shortcut: AppAction.toolPolyline),
+  CommandDef(CommandId.offset, CommandGroup.modify, 'offset',
+      abbr: 'of', alt: ['deslocar', 'paralela', 'paralelo', 'desfase'],
+      example: 'offset 20', shortcut: AppAction.toolOffset),
+  CommandDef(CommandId.undo, CommandGroup.modify, 'undo',
+      abbr: 'u', alt: ['desfazer', 'deshacer'], shortcut: AppAction.undo),
+  CommandDef(CommandId.redo, CommandGroup.modify, 'redo',
+      abbr: 'r', alt: ['refazer', 'rehacer'], shortcut: AppAction.redo),
+  CommandDef(CommandId.erase, CommandGroup.modify, 'erase',
+      abbr: 'e', alt: ['delete', 'apagar', 'borrar'], shortcut: AppAction.deleteSelection),
+  CommandDef(CommandId.selectAll, CommandGroup.modify, 'selectall',
+      abbr: 'all', alt: ['tudo', 'todo'], shortcut: AppAction.selectAll),
+  CommandDef(CommandId.dim, CommandGroup.dimension, 'dim',
+      abbr: 'd', alt: ['cota', 'acotar'], shortcut: AppAction.toolDimension),
+  CommandDef(CommandId.dimH, CommandGroup.dimension, 'dimh', abbr: 'dh', alt: ['cotah']),
+  CommandDef(CommandId.dimV, CommandGroup.dimension, 'dimv', abbr: 'dv', alt: ['cotav']),
+  CommandDef(CommandId.dimR, CommandGroup.dimension, 'dimr', abbr: 'dr', alt: ['cotar']),
+  CommandDef(CommandId.dimD, CommandGroup.dimension, 'dimd', abbr: 'dd', alt: ['cotad']),
+  CommandDef(CommandId.dimA, CommandGroup.dimension, 'dima', abbr: 'da', alt: ['cotaa']),
+  CommandDef(CommandId.zoomIn, CommandGroup.view, 'zoomin',
+      abbr: 'z+', alt: ['ampliar', 'acercar'], shortcut: AppAction.zoomIn),
+  CommandDef(CommandId.zoomOut, CommandGroup.view, 'zoomout',
+      abbr: 'z-', alt: ['reduzir', 'alejar'], shortcut: AppAction.zoomOut),
+  CommandDef(CommandId.fit, CommandGroup.view, 'fit',
+      abbr: 'zf', alt: ['ajustar', 'encaixar', 'encuadrar'], shortcut: AppAction.fitView),
+  CommandDef(CommandId.rulers, CommandGroup.view, 'rulers',
+      alt: ['reguas', 'réguas', 'reglas'], example: 'rulers off', shortcut: AppAction.toggleRulers),
+  CommandDef(CommandId.unit, CommandGroup.view, 'unit',
+      abbr: 'un', alt: ['unidade', 'unidad'], example: 'unit mm'),
+  CommandDef(CommandId.grid, CommandGroup.snap, 'grid',
+      abbr: 'g', alt: ['grade', 'rejilla'], example: 'grid off', shortcut: AppAction.toggleGrid),
+  CommandDef(CommandId.snap, CommandGroup.snap, 'snap',
+      abbr: 'sn', alt: ['pontos', 'puntos'], example: 'snap off', shortcut: AppAction.togglePoints),
+  CommandDef(CommandId.endpoint, CommandGroup.snap, 'endpoint',
+      abbr: 'end', alt: ['extremidades', 'extremos'], example: 'end off'),
+  CommandDef(CommandId.midpoint, CommandGroup.snap, 'midpoint',
+      abbr: 'mid', alt: ['medios', 'médios'], example: 'mid off'),
+  CommandDef(CommandId.center, CommandGroup.snap, 'center',
+      abbr: 'cen', alt: ['centros', 'centro'], example: 'cen off'),
+  CommandDef(CommandId.intersection, CommandGroup.snap, 'intersection',
+      abbr: 'int', alt: ['intersecoes', 'interseções', 'intersecciones'], example: 'int off'),
+  CommandDef(CommandId.ortho, CommandGroup.snap, 'ortho',
+      abbr: 'or', alt: ['ortogonal'], example: 'ortho on', shortcut: AppAction.toggleOrtho),
+  CommandDef(CommandId.help, CommandGroup.view, 'help', abbr: '?', alt: ['ajuda', 'ayuda', 'comandos']),
+];
+
+/// Resultado de interpretar o texto digitado.
+class ParsedCommand {
+  const ParsedCommand(this.def, this.args);
+
+  final CommandDef def;
+
+  /// Palavras depois do nome do comando, em minúsculas.
+  final List<String> args;
+
+  /// "on"/"off" digitado como argumento: true, false ou null (alternar).
+  bool? get onOff {
+    if (args.isEmpty) return null;
+    return switch (args.first) {
+      'on' || 'ligar' || 'encender' || '1' || 'sim' || 'si' || 'yes' => true,
+      'off' || 'desligar' || 'apagar' || 'apagado' || '0' || 'nao' || 'não' || 'no' => false,
+      _ => null,
+    };
+  }
+}
+
+String _fold(String s) => s.trim().toLowerCase();
+
+/// Interpreta [input] ("line", "offset 20", "arc c"). Null se o primeiro
+/// termo não for um comando conhecido.
+ParsedCommand? parseCommand(String input) {
+  final parts = _fold(input).split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return null;
+  final token = parts.first;
+  for (final def in commandTable) {
+    if (def.matches(token)) return ParsedCommand(def, parts.sublist(1));
+  }
+  return null;
+}
+
+/// Comandos cujo nome (ou abreviação) começa com [prefix], os mais próximos
+/// primeiro. Vazio se [prefix] for vazio.
+List<CommandDef> suggestCommands(String prefix, {int limit = 6}) {
+  final token = _fold(prefix).split(RegExp(r'\s+')).first;
+  if (token.isEmpty) return const [];
+  final exact = <CommandDef>[];
+  final starts = <CommandDef>[];
+  for (final def in commandTable) {
+    if (def.matches(token)) {
+      exact.add(def);
+    } else if (def.allNames.any((n) => n.startsWith(token))) {
+      starts.add(def);
+    }
+  }
+  return [...exact, ...starts].take(limit).toList();
+}

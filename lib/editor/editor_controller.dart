@@ -3,8 +3,10 @@ import 'dart:ui' show Offset, Size;
 
 import 'package:flutter/foundation.dart';
 
+import '../core/commands.dart';
 import '../core/document.dart';
 import '../core/geometry.dart';
+import '../core/offset.dart';
 import '../core/units.dart';
 
 enum Tool {
@@ -12,10 +14,58 @@ enum Tool {
   line,
   rect,
   circle,
+  arc,
+  polyline,
+  offset,
+  dim,
   pan;
 
+  /// Ferramentas que desenham arrastando (pressionar, arrastar, soltar).
   bool get isDrawing => this == line || this == rect || this == circle;
+
+  /// Ferramentas que funcionam por cliques sucessivos.
+  bool get isClickTool => this == arc || this == polyline || this == offset || this == dim;
+
+  /// Ferramentas que mostram o indicador de captura.
+  bool get usesSnap => isDrawing || isClickTool;
 }
+
+/// Avisos curtos mostrados ao usuário (a tela traduz cada código).
+enum Notice {
+  unknownCommand,
+  offsetUnsupported,
+  offsetTooSmall,
+  offsetInvalid,
+  dimNeedsCircle,
+  dimNeedsLine,
+  dimParallel,
+  arcCollinear,
+  polylineTooShort,
+}
+
+/// O que a ferramenta por cliques espera do usuário agora.
+enum ToolHint {
+  none,
+  arcStart,
+  arcThrough,
+  arcEnd,
+  arcCenter,
+  arcFrom,
+  arcTo,
+  polyNext,
+  offsetPick,
+  offsetSide,
+  dimFirst,
+  dimSecond,
+  dimPlace,
+  dimPickCircle,
+  dimPlaceText,
+  dimPickLine1,
+  dimPickLine2,
+  dimPlaceArc,
+}
+
+enum CommandResult { ok, empty, unknown }
 
 /// Tipo do ponto de captura sob o cursor (muda o desenho do indicador).
 enum SnapKind { endpoint, midpoint, center, intersection }
@@ -96,9 +146,45 @@ class EditorController extends ChangeNotifier {
   _Snapshot? _moveSnapshot;
   bool _moved = false;
 
+  // Ferramentas por cliques (arco, polilinha, offset, cota).
+  final List<Vec2> _pts = [];
+  Shape? _pickShape;
+  Segment? _segA;
+  Segment? _segB;
+  Vec2? _clickA;
+  Vec2? _clickB;
+  DateTime? _lastClickAt;
+
+  /// Arco por centro, início e fim (em vez de por 3 pontos).
+  bool arcByCenter = false;
+
+  /// Tipo de cota criado pela ferramenta de cotas.
+  DimKind dimKind = DimKind.aligned;
+
+  /// Distância do offset, em mm.
+  double offsetDistanceMm = 10;
+
+  /// Último aviso e o texto que o acompanha (por exemplo, o comando errado).
+  Notice? notice;
+  String? noticeArg;
+
+  /// Por que o offset em pré-visualização não pôde ser feito (ou null).
+  OffsetError? offsetError;
+
+  /// Barra de comandos aberta.
+  bool commandBarOpen = false;
+
+  /// Chamado pelo comando `help` para abrir a página de comandos.
+  VoidCallback? onHelp;
+
+  // Vértice selecionado de uma polilinha (para apagar só ele).
+  String? _vertexShapeId;
+  int? _vertexIndex;
+
   // Arrasto de alça.
   String? _dragId;
   int? _dragHandle;
+  Shape? _dragOrig;
   LineShape? _dragOrigLine;
   String? _dragTailId;
   Set<String> _snapExclude = const {};
@@ -134,6 +220,7 @@ class EditorController extends ChangeNotifier {
 
   void select(String? id) {
     _selection = id == null ? {} : {id};
+    _vertexIndex = null;
     notifyListeners();
   }
 
@@ -141,12 +228,37 @@ class EditorController extends ChangeNotifier {
     final next = Set.of(_selection);
     if (!next.remove(id)) next.add(id);
     _selection = next;
+    _vertexIndex = null;
     notifyListeners();
   }
 
   void selectAll() {
     _selection = {for (final s in document.visibleShapes) s.id};
+    _vertexIndex = null;
     notifyListeners();
+  }
+
+  /// Vértice selecionado da polilinha selecionada, ou null.
+  int? get selectedVertex {
+    final shape = selected;
+    final index = _vertexIndex;
+    if (shape is PolylineShape &&
+        index != null &&
+        shape.id == _vertexShapeId &&
+        index < shape.vertexCount) {
+      return index;
+    }
+    return null;
+  }
+
+  /// Toque numa alça (sem arrastar): seleciona o vértice da polilinha.
+  void tapHandle(int index) {
+    final shape = selected;
+    if (shape is PolylineShape && index < shape.vertexCount) {
+      _vertexShapeId = shape.id;
+      _vertexIndex = index;
+      notifyListeners();
+    }
   }
 
   void clearSelection() => select(null);
@@ -223,6 +335,7 @@ class EditorController extends ChangeNotifier {
     if (tool == _tool) return;
     _tool = tool;
     _clearDraft();
+    notice = null;
     notifyListeners();
   }
 
@@ -399,7 +512,7 @@ class EditorController extends ChangeNotifier {
 
       final candidates = <Shape>[];
       for (final shape in document.visibleShapes) {
-        if (_snapExclude.contains(shape.id)) continue;
+        if (_snapExclude.contains(shape.id) || shape is DimensionShape) continue;
         if (!shape.bounds.contains(world, radius)) continue;
         candidates.add(shape);
       }
@@ -453,13 +566,20 @@ class EditorController extends ChangeNotifier {
 
   /// Atualiza a posição do cursor (mouse passando sobre o canvas).
   void setCursor(Vec2? world) {
-    if (draft != null) return; // durante o desenho, quem atualiza é updateDraw
+    if (_anchor != null) return; // durante o desenho, quem atualiza é updateDraw
     if (world == null) {
       cursor = null;
       snapHit = null;
       snapKind = null;
-    } else if (_tool.isDrawing) {
-      cursor = snapPoint(world);
+      if (_tool.isClickTool) draft = null;
+    } else if (_tool == Tool.offset) {
+      cursor = world;
+      snapHit = null;
+      snapKind = null;
+      _updatePreview();
+    } else if (_tool.usesSnap) {
+      cursor = snapPoint(world, from: _pts.isEmpty ? null : _pts.last);
+      _updatePreview();
     } else {
       cursor = world;
       snapHit = null;
@@ -538,6 +658,19 @@ class EditorController extends ChangeNotifier {
     _anchor = null;
     snapHit = null;
     snapKind = null;
+    _clearPending();
+  }
+
+  void _clearPending() {
+    _pts.clear();
+    _pickShape = null;
+    _segA = null;
+    _segB = null;
+    _clickA = null;
+    _clickB = null;
+    _lastClickAt = null;
+    offsetError = null;
+    if (_tool.isClickTool) draft = null;
   }
 
   Shape? _build(Vec2 a, Vec2 b) => switch (_tool) {
@@ -545,7 +678,7 @@ class EditorController extends ChangeNotifier {
         Tool.rect => RectShape.fromCorners(id: _draftId, layer: activeLayer, p: a, q: b),
         Tool.circle =>
           CircleShape(id: _draftId, layer: activeLayer, center: a, radius: a.distanceTo(b)),
-        Tool.select || Tool.pan => null,
+        _ => null,
       };
 
   bool _isMeaningful(Shape shape) {
@@ -554,20 +687,537 @@ class EditorController extends ChangeNotifier {
       LineShape s => s.length > minSize,
       RectShape s => s.width > minSize && s.height > minSize,
       CircleShape s => s.radius > minSize,
+      _ => true,
     };
+  }
+
+  // ------------------------------------------- ferramentas por cliques
+
+  /// Pontos já clicados na operação em andamento (arco, polilinha, cota).
+  List<Vec2> get pendingPoints => List.unmodifiable(_pts);
+
+  /// Objeto escolhido na operação em andamento (offset, cota de raio).
+  Shape? get pickedShape => _pickShape;
+
+  /// Há uma operação por cliques começada e ainda não concluída.
+  bool get hasPending =>
+      _pts.isNotEmpty || _pickShape != null || _segA != null || _segB != null;
+
+  /// A polilinha em andamento já pode ser concluída.
+  bool get canFinishPolyline => _tool == Tool.polyline && _pts.length >= 2;
+  bool get canClosePolyline => _tool == Tool.polyline && _pts.length >= 3;
+
+  ToolHint get hint {
+    switch (_tool) {
+      case Tool.arc:
+        if (arcByCenter) {
+          return switch (_pts.length) {
+            0 => ToolHint.arcCenter,
+            1 => ToolHint.arcFrom,
+            _ => ToolHint.arcTo,
+          };
+        }
+        return switch (_pts.length) {
+          0 => ToolHint.arcStart,
+          1 => ToolHint.arcThrough,
+          _ => ToolHint.arcEnd,
+        };
+      case Tool.polyline:
+        return _pts.isEmpty ? ToolHint.arcStart : ToolHint.polyNext;
+      case Tool.offset:
+        return _pickShape == null ? ToolHint.offsetPick : ToolHint.offsetSide;
+      case Tool.dim:
+        switch (dimKind) {
+          case DimKind.aligned || DimKind.horizontal || DimKind.vertical:
+            return switch (_pts.length) {
+              0 => ToolHint.dimFirst,
+              1 => ToolHint.dimSecond,
+              _ => ToolHint.dimPlace,
+            };
+          case DimKind.radius || DimKind.diameter:
+            return _pickShape == null ? ToolHint.dimPickCircle : ToolHint.dimPlaceText;
+          case DimKind.angular:
+            if (_segA == null) return ToolHint.dimPickLine1;
+            if (_segB == null) return ToolHint.dimPickLine2;
+            return ToolHint.dimPlaceArc;
+        }
+      default:
+        return ToolHint.none;
+    }
+  }
+
+  void _notice(Notice n, [String? arg]) {
+    notice = n;
+    noticeArg = arg;
+    notifyListeners();
+  }
+
+  /// Cancela a operação por cliques em andamento. Falso se não havia nada.
+  bool cancelPending() {
+    final had = hasPending || notice != null;
+    final hadPending = hasPending;
+    _clearPending();
+    draft = null;
+    notice = null;
+    if (hadPending) _selection = {};
+    if (had) notifyListeners();
+    return hadPending;
+  }
+
+  /// Clique da ferramenta ativa (arco, polilinha, offset ou cota).
+  void clickAt(Vec2 world) {
+    if (!_tool.isClickTool) return;
+    notice = null;
+    switch (_tool) {
+      case Tool.arc:
+        _clickArc(snapPoint(world, from: _pts.isEmpty ? null : _pts.last));
+      case Tool.polyline:
+        _clickPolyline(snapPoint(world, from: _pts.isEmpty ? null : _pts.last));
+      case Tool.offset:
+        _clickOffset(world);
+      case Tool.dim:
+        _clickDim(world);
+      default:
+        break;
+    }
+    _updatePreview();
+    notifyListeners();
+  }
+
+  ArcShape? _arcFrom(Vec2 a, Vec2 b, Vec2 c) => arcByCenter
+      ? ArcShape.fromCenter(id: _draftId, layer: activeLayer, center: a, from: b, to: c)
+      : ArcShape.throughPoints(id: _draftId, layer: activeLayer, p1: a, pm: b, p2: c);
+
+  void _clickArc(Vec2 p) {
+    if (_pts.isNotEmpty && p == _pts.last) return;
+    if (_pts.length < 2) {
+      _pts.add(p);
+      return;
+    }
+    final arc = _arcFrom(_pts[0], _pts[1], p);
+    if (arc == null) {
+      notice = Notice.arcCollinear;
+      return;
+    }
+    _pts.clear();
+    draft = null;
+    final done = ArcShape(
+      id: newId(),
+      layer: arc.layer,
+      center: arc.center,
+      radius: arc.radius,
+      start: arc.start,
+      end: arc.end,
+    );
+    addShape(done, select: false);
+  }
+
+  void _clickPolyline(Vec2 p) {
+    final now = DateTime.now();
+    final last = _lastClickAt;
+    final quick = last != null && now.difference(last).inMilliseconds < 450;
+    if (_pts.length >= 2 && quick && p.distanceTo(_pts.last) * scale < 6) {
+      finishPolyline();
+      return;
+    }
+    if (_pts.length >= 3 && p.distanceTo(_pts.first) * scale < 8) {
+      finishPolyline(closed: true);
+      return;
+    }
+    if (_pts.isNotEmpty && p.distanceTo(_pts.last) * scale < 1) return;
+    _pts.add(p);
+    _lastClickAt = now;
+  }
+
+  /// Conclui a polilinha em andamento. Com [closed], liga o último vértice
+  /// ao primeiro. Falso se há vértices de menos.
+  bool finishPolyline({bool closed = false}) {
+    if (_tool != Tool.polyline) return false;
+    if (_pts.length < (closed ? 3 : 2)) {
+      _notice(Notice.polylineTooShort);
+      return false;
+    }
+    final poly = PolylineShape(
+      id: newId(),
+      layer: activeLayer,
+      points: List.unmodifiable(_pts),
+      closed: closed,
+    );
+    _pts.clear();
+    draft = null;
+    _lastClickAt = null;
+    addShape(poly, select: false);
+    return true;
+  }
+
+  /// Remove o último vértice da polilinha em andamento.
+  void removeLastVertex() {
+    if (_tool != Tool.polyline || _pts.isEmpty) return;
+    _pts.removeLast();
+    _updatePreview();
+    notifyListeners();
+  }
+
+  void _clickOffset(Vec2 world) {
+    final source = _pickShape;
+    if (source == null) {
+      final hit = hitAt(world);
+      if (hit == null) return;
+      if (hit is DimensionShape) {
+        notice = Notice.offsetUnsupported;
+        return;
+      }
+      _pickShape = hit;
+      _selection = {hit.id};
+      return;
+    }
+    final result = offsetShape(source, offsetDistanceMm, world, id: newId());
+    final shape = result.shape;
+    if (shape == null) {
+      notice = switch (result.error!) {
+        OffsetError.unsupported => Notice.offsetUnsupported,
+        OffsetError.tooSmall => Notice.offsetTooSmall,
+        OffsetError.invalid => Notice.offsetInvalid,
+      };
+      return;
+    }
+    _pickShape = null;
+    draft = null;
+    addShape(shape, select: false);
+  }
+
+  /// Segmento (de qualquer objeto de contorno reto) mais próximo de [world].
+  (Segment, Vec2)? _pickSegment(Vec2 world) {
+    final tolerance = 8 / scale;
+    Segment? best;
+    var bestDistance = tolerance;
+    for (final shape in document.visibleShapes) {
+      if (shape is CircleShape || shape is ArcShape || shape is DimensionShape) continue;
+      for (final seg in shape.segments) {
+        final d = distanceToSegment(world, seg.$1, seg.$2);
+        if (d <= bestDistance) {
+          bestDistance = d;
+          best = seg;
+        }
+      }
+    }
+    final seg = best;
+    return seg == null ? null : (seg, world);
+  }
+
+  void _clickDim(Vec2 world) {
+    switch (dimKind) {
+      case DimKind.aligned || DimKind.horizontal || DimKind.vertical:
+        final p = snapPoint(world);
+        if (_pts.length < 2) {
+          if (_pts.isNotEmpty && p == _pts.last) return;
+          _pts.add(p);
+          return;
+        }
+        final dim = _buildDim(p);
+        if (dim == null) return;
+        _pts.clear();
+        draft = null;
+        addShape(dim, select: false);
+      case DimKind.radius || DimKind.diameter:
+        final source = _pickShape;
+        if (source == null) {
+          final hit = hitAt(world);
+          if (hit is CircleShape || hit is ArcShape) {
+            _pickShape = hit;
+          } else {
+            notice = Notice.dimNeedsCircle;
+          }
+          return;
+        }
+        final dim = _buildDim(snapPoint(world));
+        if (dim == null) return;
+        _pickShape = null;
+        draft = null;
+        addShape(dim, select: false);
+      case DimKind.angular:
+        if (_segA == null || _segB == null) {
+          final picked = _pickSegment(world);
+          if (picked == null) {
+            notice = Notice.dimNeedsLine;
+            return;
+          }
+          if (_segA == null) {
+            _segA = picked.$1;
+            _clickA = world;
+          } else {
+            if (infiniteLineIntersection(_segA!, picked.$1) == null) {
+              notice = Notice.dimParallel;
+              return;
+            }
+            _segB = picked.$1;
+            _clickB = world;
+          }
+          return;
+        }
+        final dim = _buildDim(snapPoint(world));
+        if (dim == null) return;
+        _segA = _segB = _clickA = _clickB = null;
+        draft = null;
+        addShape(dim, select: false);
+    }
+  }
+
+  /// Cota com a linha/arco passando por [place], a partir do que já foi clicado.
+  DimensionShape? _buildDim(Vec2 place) {
+    switch (dimKind) {
+      case DimKind.aligned || DimKind.horizontal || DimKind.vertical:
+        if (_pts.length < 2) return null;
+        return DimensionShape(
+          id: _draftId,
+          layer: activeLayer,
+          dimKind: dimKind,
+          p1: _pts[0],
+          p2: _pts[1],
+          place: place,
+        );
+      case DimKind.radius || DimKind.diameter:
+        final source = _pickShape;
+        final Vec2 center;
+        final double radius;
+        if (source is CircleShape) {
+          center = source.center;
+          radius = source.radius;
+        } else if (source is ArcShape) {
+          center = source.center;
+          radius = source.radius;
+        } else {
+          return null;
+        }
+        if (place.distanceTo(center) < 1e-9) return null;
+        final p2 = center + (place - center).unit * radius;
+        return DimensionShape(
+          id: _draftId,
+          layer: activeLayer,
+          dimKind: dimKind,
+          p1: center,
+          p2: p2,
+          place: p2,
+        );
+      case DimKind.angular:
+        final a = _segA, b = _segB, ca = _clickA, cb = _clickB;
+        if (a == null || b == null || ca == null || cb == null) return null;
+        final v = infiniteLineIntersection(a, b);
+        if (v == null) return null;
+        Vec2 onRay(Segment s, Vec2 click) {
+          final u = (s.$2 - s.$1).unit;
+          final t = (click - v).dot(u);
+          final dir = t >= 0 ? u : u * -1;
+          return v + dir * math.max(t.abs(), 1e-6);
+        }
+
+        return DimensionShape(
+          id: _draftId,
+          layer: activeLayer,
+          dimKind: dimKind,
+          p1: v,
+          p2: onRay(a, ca),
+          p3: onRay(b, cb),
+          place: place,
+        );
+    }
+  }
+
+  /// Atualiza a pré-visualização da operação em andamento a partir do cursor.
+  void _updatePreview() {
+    final p = cursor;
+    if (p == null || !_tool.isClickTool) return;
+    draft = switch (_tool) {
+      Tool.arc => _arcPreview(p),
+      Tool.polyline => _pts.isEmpty
+          ? null
+          : PolylineShape(id: _draftId, layer: activeLayer, points: [..._pts, p]),
+      Tool.offset => _offsetPreview(p),
+      Tool.dim => _dimPreview(p),
+      _ => null,
+    };
+  }
+
+  Shape? _arcPreview(Vec2 p) {
+    if (_pts.isEmpty) return null;
+    if (_pts.length == 1) {
+      return arcByCenter
+          ? CircleShape(
+              id: _draftId, layer: activeLayer, center: _pts[0], radius: _pts[0].distanceTo(p))
+          : LineShape(id: _draftId, layer: activeLayer, a: _pts[0], b: p);
+    }
+    return _arcFrom(_pts[0], _pts[1], p) ??
+        LineShape(id: _draftId, layer: activeLayer, a: _pts[0], b: p);
+  }
+
+  Shape? _offsetPreview(Vec2 p) {
+    final source = _pickShape;
+    if (source == null) return null;
+    final result = offsetShape(source, offsetDistanceMm, p, id: _draftId);
+    offsetError = result.error;
+    return result.shape;
+  }
+
+  Shape? _dimPreview(Vec2 p) {
+    switch (dimKind) {
+      case DimKind.aligned || DimKind.horizontal || DimKind.vertical:
+        if (_pts.isEmpty) return null;
+        if (_pts.length == 1) return LineShape(id: _draftId, layer: activeLayer, a: _pts[0], b: p);
+        return _buildDim(p);
+      case DimKind.radius || DimKind.diameter:
+        return _pickShape == null ? null : _buildDim(p);
+      case DimKind.angular:
+        return _segB == null ? null : _buildDim(p);
+    }
+  }
+
+  void setDimKind(DimKind kind) {
+    dimKind = kind;
+    _clearPending();
+    _tool = Tool.dim;
+    notice = null;
+    notifyListeners();
+  }
+
+  void setArcByCenter(bool value) {
+    arcByCenter = value;
+    _clearPending();
+    notifyListeners();
+  }
+
+  void setOffsetDistance(double mm) {
+    if (!(mm > 0)) return;
+    offsetDistanceMm = mm;
+    _updatePreview();
+    notifyListeners();
+  }
+
+  // ------------------------------------------------- barra de comandos
+
+  void openCommandBar() {
+    commandBarOpen = true;
+    notifyListeners();
+  }
+
+  void closeCommandBar() {
+    commandBarOpen = false;
+    notifyListeners();
+  }
+
+  /// Executa o texto digitado na barra de comandos.
+  CommandResult runCommand(String input) {
+    if (input.trim().isEmpty) return CommandResult.empty;
+    final cmd = parseCommand(input);
+    if (cmd == null) {
+      _notice(Notice.unknownCommand, input.trim().split(RegExp(r'\s+')).first);
+      return CommandResult.unknown;
+    }
+    notice = null;
+    final onOff = cmd.onOff;
+    void apply(bool current, VoidCallback toggle) {
+      if (onOff == null || onOff != current) toggle();
+    }
+
+    switch (cmd.def.id) {
+      case CommandId.select:
+        setTool(Tool.select);
+      case CommandId.pan:
+        setTool(Tool.pan);
+      case CommandId.line:
+        setTool(Tool.line);
+      case CommandId.rect:
+        setTool(Tool.rect);
+      case CommandId.circle:
+        setTool(Tool.circle);
+      case CommandId.arc:
+        final byCenter = cmd.args.isNotEmpty && (cmd.args.first == 'c' || cmd.args.first == 'center');
+        setTool(Tool.arc);
+        setArcByCenter(byCenter);
+      case CommandId.polyline:
+        setTool(Tool.polyline);
+      case CommandId.offset:
+        if (cmd.args.isNotEmpty) {
+          final value = LengthUnit.parseNumber(cmd.args.first);
+          if (value != null && value > 0) offsetDistanceMm = document.unit.toMm(value);
+        }
+        setTool(Tool.offset);
+        notifyListeners();
+      case CommandId.undo:
+        undo();
+      case CommandId.redo:
+        redo();
+      case CommandId.erase:
+        deleteSelected();
+      case CommandId.selectAll:
+        selectAll();
+      case CommandId.dim:
+        setDimKind(DimKind.aligned);
+      case CommandId.dimH:
+        setDimKind(DimKind.horizontal);
+      case CommandId.dimV:
+        setDimKind(DimKind.vertical);
+      case CommandId.dimR:
+        setDimKind(DimKind.radius);
+      case CommandId.dimD:
+        setDimKind(DimKind.diameter);
+      case CommandId.dimA:
+        setDimKind(DimKind.angular);
+      case CommandId.zoomIn:
+        zoomBy(1.25);
+      case CommandId.zoomOut:
+        zoomBy(0.8);
+      case CommandId.fit:
+        fit(viewSize);
+      case CommandId.rulers:
+        apply(showRulers, toggleRulers);
+      case CommandId.unit:
+        if (cmd.args.isNotEmpty) {
+          for (final u in LengthUnit.values) {
+            if (u.name == cmd.args.first) setUnit(u);
+          }
+        }
+      case CommandId.grid:
+        apply(snapGrid, toggleSnapGrid);
+      case CommandId.snap:
+        apply(snapPointsOn, toggleSnapPoints);
+      case CommandId.endpoint:
+        apply(snapEndpoint, toggleSnapEndpoint);
+      case CommandId.midpoint:
+        apply(snapMidpoint, toggleSnapMidpoint);
+      case CommandId.center:
+        apply(snapCenter, toggleSnapCenter);
+      case CommandId.intersection:
+        apply(snapIntersection, toggleSnapIntersection);
+      case CommandId.ortho:
+        apply(ortho, toggleOrtho);
+      case CommandId.help:
+        onHelp?.call();
+    }
+    return CommandResult.ok;
   }
 
   // -------------------------------------------------------------- conteúdo
 
-  void addShape(Shape shape) {
+  void addShape(Shape shape, {bool select = true}) {
     _pushUndo();
     document.shapes = [...document.shapes, shape];
-    _selection = {shape.id};
+    _selection = select ? {shape.id} : {};
+    _vertexIndex = null;
     _changed();
   }
 
   void deleteSelected() {
     if (_selection.isEmpty) return;
+    final vertex = selectedVertex;
+    final shape = selected;
+    if (vertex != null && shape is PolylineShape) {
+      final reduced = shape.withoutVertex(vertex);
+      if (reduced != null) {
+        _vertexIndex = null;
+        updateShape(reduced);
+        return;
+      }
+    }
     _pushUndo();
     document.shapes = document.shapes.where((s) => !_selection.contains(s.id)).toList();
     _selection = {};
@@ -643,6 +1293,7 @@ class EditorController extends ChangeNotifier {
     _moved = false;
     _dragId = null;
     _dragHandle = null;
+    _dragOrig = null;
     _dragOrigLine = null;
     _dragTailId = null;
     _snapExclude = const {};
@@ -661,8 +1312,13 @@ class EditorController extends ChangeNotifier {
     _dragId = shape.id;
     _dragHandle = index;
     _dragTailId = null;
+    _dragOrig = shape;
     _dragOrigLine = shape is LineShape ? shape : null;
     _snapExclude = {shape.id};
+    if (shape is PolylineShape && index < shape.vertexCount) {
+      _vertexShapeId = shape.id;
+      _vertexIndex = index;
+    }
   }
 
   void dragHandle(Vec2 world) {
@@ -694,8 +1350,23 @@ class EditorController extends ChangeNotifier {
       document.shapes = list;
       _selection = {id, tailId};
     } else {
+      var base = _dragOrig;
+      if (base is PolylineShape && handle >= base.vertexCount) {
+        // Arrastar o ponto médio de um segmento cria um vértice novo ali.
+        final segment = handle - base.vertexCount;
+        base = base.withVertexInserted(segment, p);
+        _dragOrig = base;
+        _dragHandle = segment + 1;
+        _vertexShapeId = id;
+        _vertexIndex = segment + 1;
+      }
+      final moveIndex = _dragHandle!;
       document.shapes = [
-        for (final s in document.shapes) s.id == id ? s.moveHandle(handle, p) : s,
+        for (final s in document.shapes)
+          if (s.id != id)
+            s
+          else
+            (base ?? s).moveHandle(moveIndex, p),
       ];
     }
     _changed();

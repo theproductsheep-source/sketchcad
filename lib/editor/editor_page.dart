@@ -9,7 +9,9 @@ import '../core/settings.dart';
 import '../core/shortcuts.dart';
 import '../core/theme.dart';
 import '../ui/adaptive.dart';
+import '../ui/commands_page.dart';
 import 'cad_canvas.dart';
+import 'command_bar.dart';
 import 'editor_controller.dart';
 import 'editor_widgets.dart';
 import 'rulers.dart';
@@ -58,6 +60,9 @@ class _EditorPageState extends State<EditorPage> {
         onChanged: _scheduleSave,
         onPrefsChanged: _savePrefs,
       )..applyPrefs(scope.settings.editorPrefs);
+      _controller!.onHelp = () {
+        if (mounted) showCommandsPage(context);
+      };
     }
   }
 
@@ -84,14 +89,49 @@ class _EditorPageState extends State<EditorPage> {
 
     final combo = KeyCombo.fromEvent(event);
     if (combo == null) return false;
+
+    // Polilinha em andamento: Enter conclui, C fecha, Backspace volta um vértice.
+    if (controller.tool == Tool.polyline && controller.pendingPoints.isNotEmpty) {
+      final plain = !combo.ctrl && !combo.alt && !combo.shift;
+      if (plain && _isEnter(combo.key)) {
+        if (event is KeyDownEvent) controller.finishPolyline();
+        return true;
+      }
+      if (plain && combo.key == LogicalKeyboardKey.keyC) {
+        if (event is KeyDownEvent) controller.finishPolyline(closed: true);
+        return true;
+      }
+      if (plain && combo.key == LogicalKeyboardKey.backspace) {
+        controller.removeLastVertex();
+        return true;
+      }
+    }
+
+    // Enter abre a barra de comandos.
+    if (_isEnter(combo.key) && !combo.ctrl && !combo.alt && !combo.shift) {
+      if (event is KeyDownEvent) controller.openCommandBar();
+      return true;
+    }
+
     final action = settings.shortcuts.actionFor(combo);
     if (action == null) return false;
     _perform(action, controller);
     return true;
   }
 
+  bool _isEnter(LogicalKeyboardKey key) =>
+      key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
+
   void _perform(AppAction action, EditorController c) {
     switch (action) {
+      case AppAction.toolArc:
+        c.setTool(Tool.arc);
+      case AppAction.toolPolyline:
+        c.setTool(Tool.polyline);
+      case AppAction.toolOffset:
+        c.setTool(Tool.offset);
+      case AppAction.toolDimension:
+        c.setDimKind(c.dimKind);
       case AppAction.toolSelect:
         c.setTool(Tool.select);
       case AppAction.toolLine:
@@ -111,7 +151,14 @@ class _EditorPageState extends State<EditorPage> {
       case AppAction.selectAll:
         c.selectAll();
       case AppAction.clearSelection:
-        c.clearSelection();
+        // Esc: primeiro cancela a operação em andamento, depois volta à
+        // seleção e, por fim, limpa a seleção.
+        if (c.cancelPending()) break;
+        if (c.tool != Tool.select) {
+          c.setTool(Tool.select);
+        } else {
+          c.clearSelection();
+        }
       case AppAction.zoomIn:
         c.zoomBy(1.25);
       case AppAction.zoomOut:
@@ -212,7 +259,18 @@ class _EditorPageState extends State<EditorPage> {
                   Expanded(
                     child: RulerFrame(
                       controller: controller,
-                      child: CadCanvas(controller: controller),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(child: CadCanvas(controller: controller)),
+                          Positioned.fill(
+                            child: CanvasOverlays(
+                              controller: controller,
+                              topInset: 10,
+                              bottomInset: 12,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   const VerticalDivider(width: 1),
@@ -251,6 +309,9 @@ class _EditorPageState extends State<EditorPage> {
       child: Stack(
       children: [
         Positioned.fill(child: CadCanvas(controller: controller)),
+        Positioned.fill(
+          child: CanvasOverlays(controller: controller, topInset: 52, bottomInset: 52),
+        ),
         Positioned(
           top: 8,
           left: 8,

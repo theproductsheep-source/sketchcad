@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../core/commands.dart';
 import '../core/document.dart';
 import '../core/geometry.dart';
+import '../core/offset.dart';
 import '../core/shortcuts.dart';
 import '../editor/editor_controller.dart';
 import '../l10n/app_localizations.dart';
@@ -55,6 +57,10 @@ String actionLabel(AppLocalizations l, AppAction a) => switch (a) {
       AppAction.toolLine => l.toolLine,
       AppAction.toolRect => l.toolRectangle,
       AppAction.toolCircle => l.toolCircle,
+      AppAction.toolArc => l.toolArc,
+      AppAction.toolPolyline => l.toolPolyline,
+      AppAction.toolOffset => l.toolOffset,
+      AppAction.toolDimension => l.toolDimension,
       AppAction.toolPan => l.toolPan,
       AppAction.undo => l.undo,
       AppAction.redo => l.redo,
@@ -81,6 +87,10 @@ String toolLabel(AppLocalizations l, Tool t) => switch (t) {
       Tool.line => l.toolLine,
       Tool.rect => l.toolRectangle,
       Tool.circle => l.toolCircle,
+      Tool.arc => l.toolArc,
+      Tool.polyline => l.toolPolyline,
+      Tool.offset => l.toolOffset,
+      Tool.dim => l.toolDimension,
       Tool.pan => l.toolPan,
     };
 
@@ -89,6 +99,10 @@ IconData toolIcon(Tool t) => switch (t) {
       Tool.line => Icons.horizontal_rule,
       Tool.rect => Icons.crop_square,
       Tool.circle => Icons.circle_outlined,
+      Tool.arc => Icons.architecture,
+      Tool.polyline => Icons.timeline,
+      Tool.offset => Icons.layers_outlined,
+      Tool.dim => Icons.straighten,
       Tool.pan => Icons.pan_tool_outlined,
     };
 
@@ -96,4 +110,98 @@ String shapeLabel(AppLocalizations l, Shape s) => switch (s) {
       LineShape() => l.shapeLine,
       RectShape() => l.shapeRectangle,
       CircleShape() => l.shapeCircle,
+      ArcShape() => l.shapeArc,
+      PolylineShape() => l.shapePolyline,
+      DimensionShape() => l.shapeDimension,
+    };
+
+String dimKindLabel(AppLocalizations l, DimKind k) => switch (k) {
+      DimKind.aligned => l.dimAligned,
+      DimKind.horizontal => l.dimHorizontal,
+      DimKind.vertical => l.dimVertical,
+      DimKind.radius => l.dimRadius,
+      DimKind.diameter => l.dimDiameter,
+      DimKind.angular => l.dimAngular,
+    };
+
+String commandGroupLabel(AppLocalizations l, CommandGroup g) => switch (g) {
+      CommandGroup.tools => l.cmdGroupTools,
+      CommandGroup.draw => l.cmdGroupDraw,
+      CommandGroup.modify => l.cmdGroupModify,
+      CommandGroup.dimension => l.cmdGroupDimension,
+      CommandGroup.view => l.cmdGroupView,
+      CommandGroup.snap => l.cmdGroupSnap,
+    };
+
+String commandDescription(AppLocalizations l, CommandId id) => switch (id) {
+      CommandId.select => l.cmdDescSelect,
+      CommandId.pan => l.cmdDescPan,
+      CommandId.line => l.cmdDescLine,
+      CommandId.rect => l.cmdDescRect,
+      CommandId.circle => l.cmdDescCircle,
+      CommandId.arc => l.cmdDescArc,
+      CommandId.polyline => l.cmdDescPolyline,
+      CommandId.offset => l.cmdDescOffset,
+      CommandId.undo => l.cmdDescUndo,
+      CommandId.redo => l.cmdDescRedo,
+      CommandId.erase => l.cmdDescErase,
+      CommandId.selectAll => l.cmdDescSelectAll,
+      CommandId.dim => l.cmdDescDim,
+      CommandId.dimH => l.cmdDescDimH,
+      CommandId.dimV => l.cmdDescDimV,
+      CommandId.dimR => l.cmdDescDimR,
+      CommandId.dimD => l.cmdDescDimD,
+      CommandId.dimA => l.cmdDescDimA,
+      CommandId.zoomIn => l.cmdDescZoomIn,
+      CommandId.zoomOut => l.cmdDescZoomOut,
+      CommandId.fit => l.cmdDescFit,
+      CommandId.rulers => l.cmdDescRulers,
+      CommandId.unit => l.cmdDescUnit,
+      CommandId.grid => l.cmdDescGrid,
+      CommandId.snap => l.cmdDescSnap,
+      CommandId.endpoint => l.cmdDescEndpoint,
+      CommandId.midpoint => l.cmdDescMidpoint,
+      CommandId.center => l.cmdDescCenter,
+      CommandId.intersection => l.cmdDescIntersection,
+      CommandId.ortho => l.cmdDescOrtho,
+      CommandId.help => l.cmdDescHelp,
+    };
+
+String noticeText(AppLocalizations l, Notice n, String? arg) => switch (n) {
+      Notice.unknownCommand => l.noticeUnknownCommand(arg ?? ''),
+      Notice.offsetUnsupported => l.noticeOffsetUnsupported,
+      Notice.offsetTooSmall => l.noticeOffsetTooSmall,
+      Notice.offsetInvalid => l.noticeOffsetInvalid,
+      Notice.dimNeedsCircle => l.noticeDimNeedsCircle,
+      Notice.dimNeedsLine => l.noticeDimNeedsLine,
+      Notice.dimParallel => l.noticeDimParallel,
+      Notice.arcCollinear => l.noticeArcCollinear,
+      Notice.polylineTooShort => l.noticePolylineTooShort,
+    };
+
+String offsetErrorText(AppLocalizations l, OffsetError e) => switch (e) {
+      OffsetError.unsupported => l.noticeOffsetUnsupported,
+      OffsetError.tooSmall => l.noticeOffsetTooSmall,
+      OffsetError.invalid => l.noticeOffsetInvalid,
+    };
+
+String hintText(AppLocalizations l, ToolHint h) => switch (h) {
+      ToolHint.none => '',
+      ToolHint.arcStart => l.hintArcStart,
+      ToolHint.arcThrough => l.hintArcThrough,
+      ToolHint.arcEnd => l.hintArcEnd,
+      ToolHint.arcCenter => l.hintArcCenter,
+      ToolHint.arcFrom => l.hintArcFrom,
+      ToolHint.arcTo => l.hintArcTo,
+      ToolHint.polyNext => l.hintPolyNext,
+      ToolHint.offsetPick => l.hintOffsetPick,
+      ToolHint.offsetSide => l.hintOffsetSide,
+      ToolHint.dimFirst => l.hintDimFirst,
+      ToolHint.dimSecond => l.hintDimSecond,
+      ToolHint.dimPlace => l.hintDimPlace,
+      ToolHint.dimPickCircle => l.hintDimPickCircle,
+      ToolHint.dimPlaceText => l.hintDimPlaceText,
+      ToolHint.dimPickLine1 => l.hintDimPickLine1,
+      ToolHint.dimPickLine2 => l.hintDimPickLine2,
+      ToolHint.dimPlaceArc => l.hintDimPlaceArc,
     };

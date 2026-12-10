@@ -61,6 +61,11 @@ class EditorTopBar extends StatelessWidget {
               ),
             ),
             IconButton(
+              tooltip: l.commandBarTooltip,
+              icon: const Icon(Icons.terminal),
+              onPressed: controller.openCommandBar,
+            ),
+            IconButton(
               tooltip: l.undo,
               icon: const Icon(Icons.undo),
               onPressed: controller.canUndo ? controller.undo : null,
@@ -174,7 +179,7 @@ class _ToolButton extends StatelessWidget {
                   ? Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(toolIcon(tool), size: 22, color: color),
+                        _toolGlyph(tool, color),
                         const SizedBox(height: 2),
                         Text(
                           label,
@@ -184,7 +189,7 @@ class _ToolButton extends StatelessWidget {
                         ),
                       ],
                     )
-                  : Icon(toolIcon(tool), size: 22, color: color),
+                  : _toolGlyph(tool, color),
             ),
           ),
         ),
@@ -193,7 +198,39 @@ class _ToolButton extends StatelessWidget {
   }
 }
 
-/// Chips de captura (grade, pontos, ortogonal) e o botão das opções de snap.
+Widget _toolGlyph(Tool tool, Color color) {
+  if (tool == Tool.arc) {
+    return CustomPaint(size: const Size(22, 22), painter: _ArcGlyphPainter(color));
+  }
+  return Icon(toolIcon(tool), size: 22, color: color);
+}
+
+/// Ícone do arco: um arco com os dois pontos das extremidades.
+class _ArcGlyphPainter extends CustomPainter {
+  const _ArcGlyphPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+    final rect = Rect.fromLTWH(3, 6, size.width - 6, size.height - 2);
+    canvas.drawArc(rect, 3.14159, 3.14159, false, stroke);
+    final dot = Paint()..color = color;
+    canvas.drawCircle(Offset(rect.left, rect.center.dy), 1.8, dot);
+    canvas.drawCircle(Offset(rect.right, rect.center.dy), 1.8, dot);
+  }
+
+  @override
+  bool shouldRepaint(_ArcGlyphPainter old) => old.color != color;
+}
+
+/// Chips de captura (um por tipo de ponto, grade e ortogonal) e o botão das
+/// opções de snap.
 class SnapChips extends StatelessWidget {
   const SnapChips({super.key, required this.controller});
 
@@ -211,9 +248,27 @@ class SnapChips extends StatelessWidget {
           _SnapChip(label: l.snapGrid, on: controller.snapGrid, onTap: controller.toggleSnapGrid),
           const SizedBox(width: 6),
           _SnapChip(
-            label: l.snapPoints,
-            on: controller.snapPointsOn,
-            onTap: controller.toggleSnapPoints,
+            label: l.snapChipEndpoint,
+            on: controller.snapEndpoint,
+            onTap: controller.toggleSnapEndpoint,
+          ),
+          const SizedBox(width: 6),
+          _SnapChip(
+            label: l.snapChipMidpoint,
+            on: controller.snapMidpoint,
+            onTap: controller.toggleSnapMidpoint,
+          ),
+          const SizedBox(width: 6),
+          _SnapChip(
+            label: l.snapChipCenter,
+            on: controller.snapCenter,
+            onTap: controller.toggleSnapCenter,
+          ),
+          const SizedBox(width: 6),
+          _SnapChip(
+            label: l.snapChipIntersection,
+            on: controller.snapIntersection,
+            onTap: controller.toggleSnapIntersection,
           ),
           const SizedBox(width: 6),
           _SnapChip(label: l.snapOrtho, on: controller.ortho, onTap: controller.toggleOrtho),
@@ -468,8 +523,17 @@ class EditorStatusBar extends StatelessWidget {
       child: Row(
         children: [
           CoordinatesLabel(controller: controller),
-          const Spacer(),
-          SnapChips(controller: controller),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                child: SnapChips(controller: controller),
+              ),
+            ),
+          ),
           const SizedBox(width: 12),
           UnitMenu(controller: controller),
           const SizedBox(width: 4),
