@@ -13,6 +13,7 @@ import 'labels.dart';
 import 'commands_page.dart';
 import 'shortcuts_page.dart';
 import 'thumbnail.dart';
+import 'sk_icons.dart';
 
 /// Tela inicial: novo desenho, abrir arquivo, modelos e desenhos recentes.
 /// Três layouts: desktop (barra lateral), celular vertical (cabeçalho no topo)
@@ -113,7 +114,7 @@ class _Sidebar extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const Icon(Icons.folder_open_outlined, size: 20),
+                const SkIconView(SkIcon.open, size: 20),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -133,22 +134,22 @@ class _Sidebar extends StatelessWidget {
           ),
           const Spacer(),
           _FooterButton(
-            icon: Icons.help_outline,
+            icon: null,
             label: l.help,
             onTap: () => showHelpDialog(context),
           ),
           _FooterButton(
-            icon: Icons.terminal,
+            icon: SkIcon.command,
             label: l.commandsOpen,
             onTap: () => showCommandsPage(context),
           ),
           _FooterButton(
-            icon: Icons.keyboard_outlined,
+            icon: SkIcon.shortcuts,
             label: l.shortcuts,
             onTap: () => showShortcutsPage(context),
           ),
           _FooterButton(
-            icon: Icons.settings_outlined,
+            icon: SkIcon.settings,
             label: l.settings,
             onTap: () => showSettingsDialog(context),
           ),
@@ -161,7 +162,7 @@ class _Sidebar extends StatelessWidget {
 class _FooterButton extends StatelessWidget {
   const _FooterButton({required this.icon, required this.label, required this.onTap});
 
-  final IconData icon;
+  final SkIcon? icon;
   final String label;
   final VoidCallback onTap;
 
@@ -169,7 +170,7 @@ class _FooterButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextButton.icon(
       onPressed: onTap,
-      icon: Icon(icon, size: 20),
+      icon: icon == null ? const Icon(Icons.help_outline, size: 20) : SkIconView(icon!, size: 20),
       label: Text(label),
       style: TextButton.styleFrom(
         alignment: Alignment.centerLeft,
@@ -206,17 +207,17 @@ class _PortraitHeader extends StatelessWidget {
               ),
               IconButton(
                 tooltip: l.commandsOpen,
-                icon: const Icon(Icons.terminal),
+                icon: const SkIconView(SkIcon.command),
                 onPressed: () => showCommandsPage(context),
               ),
               IconButton(
                 tooltip: l.shortcuts,
-                icon: const Icon(Icons.keyboard_outlined),
+                icon: const SkIconView(SkIcon.shortcuts),
                 onPressed: () => showShortcutsPage(context),
               ),
               IconButton(
                 tooltip: l.settings,
-                icon: const Icon(Icons.settings_outlined),
+                icon: const SkIconView(SkIcon.settings),
                 onPressed: () => showSettingsDialog(context),
               ),
             ],
@@ -237,7 +238,7 @@ class _PortraitHeader extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: () => _openFile(context),
-                    icon: const Icon(Icons.folder_open_outlined, size: 20),
+                    icon: const SkIconView(SkIcon.open, size: 20),
                     label: Text(l.openFile, maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),

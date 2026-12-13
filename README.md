@@ -78,6 +78,7 @@ lib/
     rulers.dart           réguas horizontal e vertical na unidade do desenho
 tool/apply_icons.py       aplica o ícone em android/, windows/ e linux/ (rodar após flutter create)
 assets/icon/              ícone do app (icon.svg é o original)
+assets/icons/             ícones da interface (SVG, proposta provisória); enum em lib/ui/sk_icons.dart
 test/                     unidades, geometria, comandos, ferramentas, editor, biblioteca e telas
 ```
 

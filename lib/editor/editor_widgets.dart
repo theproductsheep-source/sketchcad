@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import '../ui/dialogs.dart';
 import '../ui/labels.dart';
 import 'editor_controller.dart';
+import '../ui/sk_icons.dart';
 
 /// Barra superior do editor: voltar, nome, desfazer/refazer, painel e ajustes.
 class EditorTopBar extends StatelessWidget {
@@ -62,17 +63,17 @@ class EditorTopBar extends StatelessWidget {
             ),
             IconButton(
               tooltip: l.commandBarTooltip,
-              icon: const Icon(Icons.terminal),
+              icon: const SkIconView(SkIcon.command),
               onPressed: controller.openCommandBar,
             ),
             IconButton(
               tooltip: l.undo,
-              icon: const Icon(Icons.undo),
+              icon: const SkIconView(SkIcon.undo),
               onPressed: controller.canUndo ? controller.undo : null,
             ),
             IconButton(
               tooltip: l.redo,
-              icon: const Icon(Icons.redo),
+              icon: const SkIconView(SkIcon.redo),
               onPressed: controller.canRedo ? controller.redo : null,
             ),
             if (showPanelButton)
@@ -83,7 +84,7 @@ class EditorTopBar extends StatelessWidget {
               ),
             IconButton(
               tooltip: l.settings,
-              icon: const Icon(Icons.settings_outlined),
+              icon: const SkIconView(SkIcon.settings),
               onPressed: () => showSettingsDialog(context),
             ),
           ],
@@ -198,36 +199,8 @@ class _ToolButton extends StatelessWidget {
   }
 }
 
-Widget _toolGlyph(Tool tool, Color color) {
-  if (tool == Tool.arc) {
-    return CustomPaint(size: const Size(22, 22), painter: _ArcGlyphPainter(color));
-  }
-  return Icon(toolIcon(tool), size: 22, color: color);
-}
-
-/// Ícone do arco: um arco com os dois pontos das extremidades.
-class _ArcGlyphPainter extends CustomPainter {
-  const _ArcGlyphPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round
-      ..color = color;
-    final rect = Rect.fromLTWH(3, 6, size.width - 6, size.height - 2);
-    canvas.drawArc(rect, 3.14159, 3.14159, false, stroke);
-    final dot = Paint()..color = color;
-    canvas.drawCircle(Offset(rect.left, rect.center.dy), 1.8, dot);
-    canvas.drawCircle(Offset(rect.right, rect.center.dy), 1.8, dot);
-  }
-
-  @override
-  bool shouldRepaint(_ArcGlyphPainter old) => old.color != color;
-}
+Widget _toolGlyph(Tool tool, Color color) =>
+    SkIconView(toolIcon(tool), size: 24, color: color);
 
 /// Chips de captura (um por tipo de ponto, grade e ortogonal) e o botão das
 /// opções de snap.
@@ -474,10 +447,10 @@ class ZoomControls extends StatelessWidget {
     final l = AppLocalizations.of(context)!;
     final c = CadColors.of(context);
 
-    Widget button(IconData icon, String tooltip, VoidCallback onTap) {
+    Widget button(Widget icon, String tooltip, VoidCallback onTap) {
       final inner = IconButton(
         tooltip: tooltip,
-        icon: Icon(icon),
+        icon: icon,
         iconSize: 18,
         visualDensity: VisualDensity.compact,
         onPressed: onTap,
@@ -491,9 +464,9 @@ class ZoomControls extends StatelessWidget {
     }
 
     final children = [
-      button(Icons.add, l.zoomIn, () => controller.zoomBy(1.25)),
-      button(Icons.remove, l.zoomOut, () => controller.zoomBy(0.8)),
-      button(Icons.fit_screen_outlined, l.fitView, () => controller.fit(controller.viewSize)),
+      button(const Icon(Icons.add), l.zoomIn, () => controller.zoomBy(1.25)),
+      button(const Icon(Icons.remove), l.zoomOut, () => controller.zoomBy(0.8)),
+      button(const SkIconView(SkIcon.fit), l.fitView, () => controller.fit(controller.viewSize)),
     ];
 
     return vertical
@@ -562,7 +535,7 @@ class _RulersButton extends StatelessWidget {
         iconSize: 18,
         visualDensity: VisualDensity.compact,
         color: controller.showRulers ? c.accent : c.muted,
-        icon: const Icon(Icons.straighten),
+        icon: const SkIconView(SkIcon.ruler),
         onPressed: controller.toggleRulers,
       ),
     );

@@ -11,6 +11,7 @@ import '../l10n/app_localizations.dart';
 import 'labels.dart';
 import 'commands_page.dart';
 import 'shortcuts_page.dart';
+import 'sk_icons.dart';
 
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
@@ -203,7 +204,7 @@ Future<void> showSettingsDialog(BuildContext context) {
                   Navigator.pop(dialogContext);
                   showShortcutsPage(parent);
                 },
-                icon: const Icon(Icons.keyboard_outlined, size: 20),
+                icon: const SkIconView(SkIcon.shortcuts, size: 20),
                 label: Text(l.shortcuts),
               ),
             ),
@@ -214,7 +215,7 @@ Future<void> showSettingsDialog(BuildContext context) {
                   Navigator.pop(dialogContext);
                   showCommandsPage(parent);
                 },
-                icon: const Icon(Icons.terminal, size: 20),
+                icon: const SkIconView(SkIcon.command, size: 20),
                 label: Text(l.commandsOpen),
               ),
             ),

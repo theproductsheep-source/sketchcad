@@ -15,6 +15,7 @@ dependencies:
   # A versão exata é fixada pelo flutter_localizations.
   intl: any
   shared_preferences: ^2.3.0
+  flutter_svg: ^2.0.10
 
 dev_dependencies:
   flutter_test:
@@ -26,3 +27,4 @@ flutter:
   generate: true
   assets:
     - assets/icon/icon.png
+    - assets/icons/

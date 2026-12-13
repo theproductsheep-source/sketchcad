@@ -7,6 +7,7 @@ import '../core/offset.dart';
 import '../core/shortcuts.dart';
 import '../editor/editor_controller.dart';
 import '../l10n/app_localizations.dart';
+import 'sk_icons.dart';
 
 String templateLabel(AppLocalizations l, TemplateKind t) => switch (t) {
       TemplateKind.blank => l.templateBlank,
@@ -94,16 +95,16 @@ String toolLabel(AppLocalizations l, Tool t) => switch (t) {
       Tool.pan => l.toolPan,
     };
 
-IconData toolIcon(Tool t) => switch (t) {
-      Tool.select => Icons.near_me_outlined,
-      Tool.line => Icons.horizontal_rule,
-      Tool.rect => Icons.crop_square,
-      Tool.circle => Icons.circle_outlined,
-      Tool.arc => Icons.architecture,
-      Tool.polyline => Icons.timeline,
-      Tool.offset => Icons.layers_outlined,
-      Tool.dim => Icons.straighten,
-      Tool.pan => Icons.pan_tool_outlined,
+SkIcon toolIcon(Tool t) => switch (t) {
+      Tool.select => SkIcon.select,
+      Tool.line => SkIcon.line,
+      Tool.rect => SkIcon.rect,
+      Tool.circle => SkIcon.circle,
+      Tool.arc => SkIcon.arc,
+      Tool.polyline => SkIcon.polyline,
+      Tool.offset => SkIcon.offset,
+      Tool.dim => SkIcon.dimension,
+      Tool.pan => SkIcon.pan,
     };
 
 String shapeLabel(AppLocalizations l, Shape s) => switch (s) {

@@ -11,6 +11,7 @@ import '../ui/color_swatches.dart';
 import '../ui/labels.dart';
 import '../ui/shape_painting.dart';
 import 'editor_controller.dart';
+import '../ui/sk_icons.dart';
 
 /// Propriedades e estilo dos objetos selecionados, e lista de camadas.
 class SidePanel extends StatelessWidget {
@@ -65,7 +66,7 @@ class SidePanel extends StatelessWidget {
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: controller.deleteSelected,
-                  icon: const Icon(Icons.delete_outline, size: 18),
+                  icon: const SkIconView(SkIcon.delete, size: 18),
                   label: Text(l.deleteSelection),
                 ),
               ],
