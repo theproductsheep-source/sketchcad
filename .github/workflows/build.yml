@@ -26,6 +26,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      # A imagem atual do Windows não traz o unzip, que o flutter-action usa.
+      - run: choco install unzip -y --no-progress
+        continue-on-error: true
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
       - run: flutter create . --project-name sketchcad --platforms=windows
