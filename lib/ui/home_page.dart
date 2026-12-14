@@ -196,7 +196,11 @@ class _PortraitHeader extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Row(
+          IconButtonTheme(
+            data: IconButtonThemeData(
+              style: IconButton.styleFrom(iconSize: UiMetrics.of(context).barIcon),
+            ),
+            child: Row(
             children: [
               const _Logo(),
               const Spacer(),
@@ -221,7 +225,7 @@ class _PortraitHeader extends StatelessWidget {
                 onPressed: () => showSettingsDialog(context),
               ),
             ],
-          ),
+          )),
           const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.only(right: 4),

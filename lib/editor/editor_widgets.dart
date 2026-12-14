@@ -7,6 +7,7 @@ import '../ui/dialogs.dart';
 import '../ui/labels.dart';
 import 'editor_controller.dart';
 import '../ui/sk_icons.dart';
+import '../ui/adaptive.dart';
 
 /// Barra superior do editor: voltar, nome, desfazer/refazer, painel e ajustes.
 class EditorTopBar extends StatelessWidget {
@@ -25,7 +26,10 @@ class EditorTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final c = CadColors.of(context);
-    return Container(
+    final m = UiMetrics.of(context);
+    return IconButtonTheme(
+      data: IconButtonThemeData(style: IconButton.styleFrom(iconSize: m.barIcon)),
+      child: Container(
       height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
@@ -90,7 +94,7 @@ class EditorTopBar extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -131,7 +135,7 @@ class ToolPalette extends StatelessWidget {
           );
         }
         return Container(
-          width: 56,
+          width: UiMetrics.of(context).toolButton + 14,
           color: c.panel,
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(6),
@@ -163,6 +167,7 @@ class _ToolButton extends StatelessWidget {
     final c = CadColors.of(context);
     final color = selected ? c.accent : c.muted;
     final radius = BorderRadius.circular(10);
+    final m = UiMetrics.of(context);
     return Tooltip(
       message: label,
       child: Padding(
@@ -174,13 +179,13 @@ class _ToolButton extends StatelessWidget {
             borderRadius: radius,
             onTap: onTap,
             child: SizedBox(
-              width: showLabel ? 64 : 42,
-              height: showLabel ? 54 : 42,
+              width: showLabel ? 64 : m.toolButton,
+              height: showLabel ? 54 : m.toolButton,
               child: showLabel
                   ? Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        _toolGlyph(tool, color),
+                        _toolGlyph(tool, color, m.toolIcon),
                         const SizedBox(height: 2),
                         Text(
                           label,
@@ -190,7 +195,7 @@ class _ToolButton extends StatelessWidget {
                         ),
                       ],
                     )
-                  : _toolGlyph(tool, color),
+                  : _toolGlyph(tool, color, m.toolIcon),
             ),
           ),
         ),
@@ -199,8 +204,8 @@ class _ToolButton extends StatelessWidget {
   }
 }
 
-Widget _toolGlyph(Tool tool, Color color) =>
-    SkIconView(toolIcon(tool), size: 24, color: color);
+Widget _toolGlyph(Tool tool, Color color, double size) =>
+    SkIconView(toolIcon(tool), size: size, color: color);
 
 /// Chips de captura (um por tipo de ponto, grade e ortogonal) e o botão das
 /// opções de snap.
