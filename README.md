@@ -2,9 +2,12 @@
 
 App de prototipação e desenho técnico rápido, em Flutter, para **Windows, Linux e Android**.
 
-> **Estado atual:** tela inicial, editor 2D (linha, retângulo, círculo, **arco, polilinha,
-> offset e cotas**), barra de comandos, snap configurável, réguas, camadas, atalhos
-> configuráveis, três idiomas (pt-BR, en, es), três unidades (mm, cm, m) e tema claro/escuro.
+> **Estado atual:** tela inicial, editor 2D (linha, retângulo, círculo, arco, polilinha,
+> offset, cotas, **pincel (desenho livre) e grade de perspectiva como guia**), barra de
+> comandos, snap configurável, réguas, camadas, atalhos configuráveis, três idiomas
+> (pt-BR, en, es), três unidades (mm, cm, m) e tema claro/escuro.
+> **Arquivos:** salvar/abrir `.skcad` (JSON legível), salvamento automático, exportar
+> DXF, SVG e PNG e importar DXF básico.
 > O build e os testes rodam no GitHub Actions (`.github/workflows/build.yml`).
 > **macOS não faz parte das plataformas no momento.**
 
@@ -53,6 +56,12 @@ lib/
   main.dart               ponto de entrada
   app.dart                MaterialApp, idioma, tema, AppScope (acesso aos controladores)
   core/                   regras do app, sem widgets (fácil de testar)
+    skcad_file.dart       formato .skcad (JSON legível) para salvar e abrir desenhos
+    file_service.dart     seletor de arquivos do sistema (trocável nos testes)
+    exporters.dart        exportação DXF (R12) e SVG
+    import_dxf.dart       importação de DXF de texto (linha, círculo, arco, polilinhas)
+    freehand.dart         simplificação e suavização do traço do pincel
+    perspective.dart      grade de perspectiva (1 e 2 pontos): linhas, nós, alças e travas
     units.dart            mm / cm / m: conversão, formatação e leitura por idioma
     geometry.dart         Vec2, BBox, Shape (linha, retângulo, círculo, arco, polilinha, cota)
     offset.dart           offset (cópia paralela) de cada tipo de objeto
@@ -73,6 +82,8 @@ lib/
     cad_painter.dart      grade, folha, objetos, seleção, pré-visualização
     command_bar.dart      barra de comandos (Enter) e dica/controles da ferramenta ativa
     editor_page.dart      3 layouts do editor + atalhos de teclado
+    document_files.dart   salvar, salvar como, exportar e salvamento automático
+    png_export.dart       desenho do PNG (dart:ui)
     editor_widgets.dart   barra superior, ferramentas, chips de snap, unidade, zoom
     side_panel.dart       propriedades editáveis, estilo (cor, espessura, traço) e camadas
     rulers.dart           réguas horizontal e vertical na unidade do desenho
@@ -139,3 +150,18 @@ configurações. Cada ação aceita vários atalhos, com aviso de conflito e bot
 4. **Restrições**, blocos reutilizáveis, múltiplas folhas.
 5. Ajuste fino de **desempenho** para milhares de objetos (estrutura espacial).
 6. Layout do **tablet** na vertical (hoje usa o layout de desktop).
+
+## Arquivos, exportação e limites
+
+- **Desktop (Windows/Linux):** o desenho fica ligado ao arquivo `.skcad` escolhido; *Salvar*
+  (Ctrl+S) regrava o mesmo arquivo e o salvamento automático também (menu Arquivo ou comando
+  `autosave`). *Salvar como* é Ctrl+Shift+S; *Exportar* é Ctrl+E (ou `export png`).
+- **Android:** o seletor do sistema não devolve um arquivo que o app possa regravar. Os arquivos
+  são cópias: *Salvar* equivale a *Salvar como* e o salvamento automático vale só para a cópia
+  guardada no app.
+- **Exportação:** as cotas saem como linhas e texto, não como cotas editáveis. Objetos do pincel
+  saem como polilinhas.
+- **Importar DXF:** só DXF de texto (não binário); entram linha, círculo, arco e polilinhas.
+  Textos, blocos, hachuras e arcos de polilinha (bulge) são ignorados, com aviso.
+- **Perspectiva:** a grade é só um guia (1 e 2 pontos), com captura nos cruzamentos e trava nas
+  direções de fuga; os objetos não são deformados sobre o plano.
