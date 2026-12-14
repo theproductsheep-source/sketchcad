@@ -4,14 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app.dart';
+import '../core/exporters.dart';
 import '../core/library.dart';
 import '../core/settings.dart';
 import '../core/shortcuts.dart';
 import '../core/theme.dart';
 import '../ui/adaptive.dart';
+import '../l10n/app_localizations.dart';
 import '../ui/commands_page.dart';
+import '../ui/export_dialog.dart';
+import '../ui/labels.dart';
+import '../ui/shape_painting.dart';
 import 'cad_canvas.dart';
 import 'command_bar.dart';
+import 'document_files.dart';
 import 'editor_controller.dart';
 import 'editor_widgets.dart';
 import 'rulers.dart';
@@ -37,6 +43,8 @@ class _EditorPageState extends State<EditorPage> {
   EditorController? _controller;
   LibraryController? _library;
   SettingsController? _settings;
+  DocumentFiles? _files;
+  ExportOptions _exportOptions = const ExportOptions();
   Timer? _saveTimer;
   bool _dirty = false;
 
@@ -63,7 +71,73 @@ class _EditorPageState extends State<EditorPage> {
       _controller!.onHelp = () {
         if (mounted) showCommandsPage(context);
       };
+      _files = DocumentFiles(
+        controller: _controller!,
+        library: scope.library,
+        settings: scope.settings,
+        files: scope.files,
+        onEvent: _onFileEvent,
+        layerName: (i) => layerDisplayName(AppLocalizations.of(context)!, doc, i),
+        dimText: (dim) => dimLabeler(
+          _controller!.document.unit,
+          Localizations.localeOf(context).toLanguageTag(),
+        )(dim),
+      );
+      _controller!.onFileCommand = _onFileCommand;
     }
+  }
+
+  void _onFileEvent(FileEvent event, [String? detail]) {
+    if (!mounted) return;
+    final l = AppLocalizations.of(context)!;
+    final text = switch (event) {
+      FileEvent.saved => l.fileSaved(detail ?? ''),
+      FileEvent.saveFailed => l.fileSaveFailed,
+      FileEvent.exported => l.fileExported(detail ?? ''),
+      FileEvent.exportFailed => l.fileExportFailed,
+      FileEvent.pngTooLarge => l.filePngTooLarge(detail ?? ''),
+    };
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  void _onFileCommand(FileCommand command, List<String> args, bool? onOff) {
+    final files = _files;
+    final settings = _settings;
+    if (files == null || settings == null) return;
+    switch (command) {
+      case FileCommand.save:
+        files.save();
+      case FileCommand.saveAs:
+        files.saveAs();
+      case FileCommand.autosave:
+        settings.setAutosave(onOff ?? !settings.autosave);
+      case FileCommand.export:
+        final format = args.isEmpty
+            ? null
+            : ExportFormat.values.where((f) => f.name == args.first).firstOrNull;
+        if (format == null) {
+          _exportDialog();
+        } else {
+          files.export(_exportOptions.copyWith(format: format));
+        }
+    }
+  }
+
+  Future<void> _exportDialog() async {
+    final controller = _controller;
+    final files = _files;
+    if (controller == null || files == null) return;
+    final options = await showExportDialog(
+      context,
+      initial: _exportOptions,
+      hasSelection: controller.selectionCount > 0,
+      hasPerspective: false,
+    );
+    if (options == null) return;
+    _exportOptions = options;
+    await files.export(options);
   }
 
   void _savePrefs() {
@@ -124,6 +198,12 @@ class _EditorPageState extends State<EditorPage> {
 
   void _perform(AppAction action, EditorController c) {
     switch (action) {
+      case AppAction.save:
+        _files?.save();
+      case AppAction.saveAs:
+        _files?.saveAs();
+      case AppAction.exportFile:
+        _exportDialog();
       case AppAction.toolArc:
         c.setTool(Tool.arc);
       case AppAction.toolPolyline:
@@ -177,6 +257,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _scheduleSave() {
+    _files?.documentChanged();
     _dirty = true;
     _saveTimer?.cancel();
     _saveTimer = Timer(_saveDelay, _saveNow);
@@ -195,6 +276,7 @@ class _EditorPageState extends State<EditorPage> {
     HardwareKeyboard.instance.removeHandler(_onKey);
     // Não notifica ouvintes durante o descarte da árvore de widgets.
     _saveNow(notify: false);
+    _files?.dispose();
     _controller?.dispose();
     super.dispose();
   }
@@ -234,6 +316,8 @@ class _EditorPageState extends State<EditorPage> {
                     controller: controller,
                     showPanelButton: !isDesktop,
                     onPanel: () => _scaffoldKey.currentState?.openEndDrawer(),
+                    files: _files,
+                    onExport: _exportDialog,
                   ),
                   Expanded(child: _body(context, controller, formFactor)),
                 ],

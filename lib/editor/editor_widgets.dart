@@ -5,6 +5,9 @@ import '../core/units.dart';
 import '../l10n/app_localizations.dart';
 import '../ui/dialogs.dart';
 import '../ui/labels.dart';
+import '../core/settings.dart';
+import '../app.dart';
+import 'document_files.dart';
 import 'editor_controller.dart';
 import '../ui/sk_icons.dart';
 import '../ui/adaptive.dart';
@@ -16,11 +19,17 @@ class EditorTopBar extends StatelessWidget {
     required this.controller,
     required this.showPanelButton,
     this.onPanel,
+    this.files,
+    this.onExport,
   });
 
   final EditorController controller;
   final bool showPanelButton;
   final VoidCallback? onPanel;
+
+  /// Salvar/abrir arquivos; nulo desliga o menu Arquivo.
+  final DocumentFiles? files;
+  final VoidCallback? onExport;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +66,12 @@ class EditorTopBar extends StatelessWidget {
                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
                   ),
                   Text(
-                    '${toolLabel(l, controller.tool)} · ${controller.document.unit.symbol}',
+                    [
+                      toolLabel(l, controller.tool),
+                      controller.document.unit.symbol,
+                      if (files?.fileName case final name?) name,
+                      if (files?.unsavedToFile ?? false) '●',
+                    ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 11, color: c.muted),
@@ -65,6 +79,8 @@ class EditorTopBar extends StatelessWidget {
                 ],
               ),
             ),
+            if (files case final files?)
+              _FileMenu(files: files, onExport: onExport),
             IconButton(
               tooltip: l.commandBarTooltip,
               icon: const SkIconView(SkIcon.command),
@@ -542,6 +558,51 @@ class _RulersButton extends StatelessWidget {
         color: controller.showRulers ? c.accent : c.muted,
         icon: const SkIconView(SkIcon.ruler),
         onPressed: controller.toggleRulers,
+      ),
+    );
+  }
+}
+
+
+/// Menu "Arquivo": salvar, salvar como, exportar e salvamento automático.
+class _FileMenu extends StatelessWidget {
+  const _FileMenu({required this.files, this.onExport});
+
+  final DocumentFiles files;
+  final VoidCallback? onExport;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final SettingsController settings = AppScope.of(context).settings;
+    return ListenableBuilder(
+      listenable: Listenable.merge([files, settings]),
+      builder: (context, _) => PopupMenuButton<String>(
+        tooltip: l.menuFile,
+        icon: const SkIconView(SkIcon.save),
+        onSelected: (v) {
+          switch (v) {
+            case 'save':
+              files.save();
+            case 'saveAs':
+              files.saveAs();
+            case 'export':
+              onExport?.call();
+            case 'autosave':
+              settings.setAutosave(!settings.autosave);
+          }
+        },
+        itemBuilder: (_) => [
+          PopupMenuItem(value: 'save', child: Text(l.save)),
+          PopupMenuItem(value: 'saveAs', child: Text(l.saveAs)),
+          PopupMenuItem(value: 'export', child: Text(l.exportMenu)),
+          const PopupMenuDivider(),
+          CheckedPopupMenuItem(
+            value: 'autosave',
+            checked: settings.autosave,
+            child: Text(l.fileAutosave),
+          ),
+        ],
       ),
     );
   }

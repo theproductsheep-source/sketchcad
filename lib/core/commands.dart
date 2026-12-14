@@ -1,10 +1,14 @@
 import 'shortcuts.dart';
 
 /// Grupos da página de comandos.
-enum CommandGroup { tools, draw, modify, dimension, view, snap }
+enum CommandGroup { file, tools, draw, modify, dimension, view, snap }
 
 /// Comandos que podem ser digitados na barra de comandos.
 enum CommandId {
+  save,
+  saveAs,
+  export,
+  autosave,
   select,
   pan,
   line,
@@ -67,6 +71,14 @@ class CommandDef {
 /// A tabela única de comandos: a barra de comandos e a página "Comandos"
 /// leem dela.
 const commandTable = <CommandDef>[
+  CommandDef(CommandId.save, CommandGroup.file, 'save',
+      abbr: 'sv', alt: ['salvar', 'guardar'], shortcut: AppAction.save),
+  CommandDef(CommandId.saveAs, CommandGroup.file, 'saveas',
+      alt: ['salvarcomo', 'guardarcomo'], shortcut: AppAction.saveAs),
+  CommandDef(CommandId.export, CommandGroup.file, 'export',
+      abbr: 'ex', alt: ['exportar'], example: 'export png', shortcut: AppAction.exportFile),
+  CommandDef(CommandId.autosave, CommandGroup.file, 'autosave',
+      abbr: 'as', alt: ['autosalvar', 'autoguardar'], example: 'autosave off'),
   CommandDef(CommandId.select, CommandGroup.tools, 'select',
       abbr: 'sel', alt: ['selecionar', 'seleccionar'], shortcut: AppAction.toolSelect),
   CommandDef(CommandId.pan, CommandGroup.tools, 'pan',

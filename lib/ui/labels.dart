@@ -47,6 +47,7 @@ String layerDisplayName(AppLocalizations l, SketchDocument doc, int index) {
 }
 
 String groupLabel(AppLocalizations l, ShortcutGroup g) => switch (g) {
+      ShortcutGroup.file => l.shortcutGroupFile,
       ShortcutGroup.tools => l.shortcutGroupTools,
       ShortcutGroup.edit => l.shortcutGroupEdit,
       ShortcutGroup.view => l.shortcutGroupView,
@@ -54,6 +55,9 @@ String groupLabel(AppLocalizations l, ShortcutGroup g) => switch (g) {
     };
 
 String actionLabel(AppLocalizations l, AppAction a) => switch (a) {
+      AppAction.save => l.save,
+      AppAction.saveAs => l.saveAs,
+      AppAction.exportFile => l.exportMenu,
       AppAction.toolSelect => l.toolSelect,
       AppAction.toolLine => l.toolLine,
       AppAction.toolRect => l.toolRectangle,
@@ -126,6 +130,7 @@ String dimKindLabel(AppLocalizations l, DimKind k) => switch (k) {
     };
 
 String commandGroupLabel(AppLocalizations l, CommandGroup g) => switch (g) {
+      CommandGroup.file => l.cmdGroupFile,
       CommandGroup.tools => l.cmdGroupTools,
       CommandGroup.draw => l.cmdGroupDraw,
       CommandGroup.modify => l.cmdGroupModify,
@@ -135,6 +140,10 @@ String commandGroupLabel(AppLocalizations l, CommandGroup g) => switch (g) {
     };
 
 String commandDescription(AppLocalizations l, CommandId id) => switch (id) {
+      CommandId.save => l.cmdDescSave,
+      CommandId.saveAs => l.cmdDescSaveAs,
+      CommandId.export => l.cmdDescExport,
+      CommandId.autosave => l.cmdDescAutosave,
       CommandId.select => l.cmdDescSelect,
       CommandId.pan => l.cmdDescPan,
       CommandId.line => l.cmdDescLine,

@@ -5,10 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Grupos mostrados na tela de atalhos.
-enum ShortcutGroup { tools, edit, view, snap }
+enum ShortcutGroup { file, tools, edit, view, snap }
 
 /// Ações do editor que podem ter atalhos de teclado.
 enum AppAction {
+  save(ShortcutGroup.file),
+  saveAs(ShortcutGroup.file),
+  exportFile(ShortcutGroup.file),
   toolSelect(ShortcutGroup.tools),
   toolLine(ShortcutGroup.tools),
   toolRect(ShortcutGroup.tools),
@@ -146,6 +149,9 @@ class ShortcutsStore extends ChangeNotifier {
   Map<AppAction, List<KeyCombo>> _map;
 
   static Map<AppAction, List<KeyCombo>> defaults() => {
+        AppAction.save: const [KeyCombo(LogicalKeyboardKey.keyS, ctrl: true)],
+        AppAction.saveAs: const [KeyCombo(LogicalKeyboardKey.keyS, ctrl: true, shift: true)],
+        AppAction.exportFile: const [KeyCombo(LogicalKeyboardKey.keyE, ctrl: true)],
         AppAction.toolSelect: const [KeyCombo(LogicalKeyboardKey.keyV)],
         AppAction.toolLine: const [KeyCombo(LogicalKeyboardKey.keyL)],
         AppAction.toolRect: const [KeyCombo(LogicalKeyboardKey.keyR)],

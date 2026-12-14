@@ -16,6 +16,7 @@ dependencies:
   intl: any
   shared_preferences: ^2.3.0
   flutter_svg: ^2.0.10
+  file_picker: ^10.3.8
 
 dev_dependencies:
   flutter_test:

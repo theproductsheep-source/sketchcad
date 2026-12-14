@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'geometry.dart';
 import 'units.dart';
 
@@ -157,6 +159,14 @@ class SketchDocument {
         if (i != index) layers[i],
     ];
     return true;
+  }
+
+  /// Cópia independente deste desenho com outro [id] (e, se quiser, outro nome).
+  SketchDocument cloneAs(String id, {String? name}) {
+    final json = jsonDecode(jsonEncode(toJson())) as Map<String, dynamic>;
+    json['id'] = id;
+    if (name != null) json['name'] = name;
+    return SketchDocument.fromJson(json);
   }
 
   Map<String, dynamic> toJson() => {

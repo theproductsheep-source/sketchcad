@@ -25,6 +25,7 @@ class SettingsController extends ChangeNotifier {
   static const _kTheme = 'settings.theme';
   static const _kUnit = 'settings.unit';
   static const _kEditor = 'settings.editor';
+  static const _kAutosave = 'settings.autosave';
 
   /// Atalhos de teclado do editor.
   late final ShortcutsStore shortcuts = ShortcutsStore(_prefs);
@@ -32,10 +33,14 @@ class SettingsController extends ChangeNotifier {
   Locale _locale = const Locale('pt');
   ThemeMode _themeMode = ThemeMode.system;
   LengthUnit _defaultUnit = LengthUnit.cm;
+  bool _autosave = true;
 
   Locale get locale => _locale;
   ThemeMode get themeMode => _themeMode;
   LengthUnit get defaultUnit => _defaultUnit;
+
+  /// Grava no arquivo do desenho poucos segundos depois de cada alteração.
+  bool get autosave => _autosave;
 
   /// Tag usada para formatar números e datas (por exemplo "pt").
   String get localeTag => _locale.toLanguageTag();
@@ -52,6 +57,7 @@ class SettingsController extends ChangeNotifier {
       orElse: () => ThemeMode.system,
     );
     _defaultUnit = LengthUnit.fromName(_prefs.getString(_kUnit));
+    _autosave = _prefs.getBool(_kAutosave) ?? true;
     shortcuts.load();
   }
 
@@ -88,6 +94,13 @@ class SettingsController extends ChangeNotifier {
     if (unit == _defaultUnit) return;
     _defaultUnit = unit;
     _prefs.setString(_kUnit, unit.name);
+    notifyListeners();
+  }
+
+  void setAutosave(bool value) {
+    if (value == _autosave) return;
+    _autosave = value;
+    _prefs.setBool(_kAutosave, value);
     notifyListeners();
   }
 }

@@ -67,6 +67,12 @@ enum ToolHint {
 
 enum CommandResult { ok, empty, unknown }
 
+/// Comandos de arquivo, tratados pela tela do editor (que fala com o disco).
+enum FileCommand { save, saveAs, export, autosave }
+
+/// Recebe um comando de arquivo, os argumentos e o "on/off" digitado (ou nulo).
+typedef FileCommandHandler = void Function(FileCommand command, List<String> args, bool? onOff);
+
 /// Tipo do ponto de captura sob o cursor (muda o desenho do indicador).
 enum SnapKind { endpoint, midpoint, center, intersection }
 
@@ -176,6 +182,9 @@ class EditorController extends ChangeNotifier {
 
   /// Chamado pelo comando `help` para abrir a página de comandos.
   VoidCallback? onHelp;
+
+  /// Chamado pelos comandos `save`, `saveas`, `export` e `autosave`.
+  FileCommandHandler? onFileCommand;
 
   // Vértice selecionado de uma polilinha (para apagar só ele).
   String? _vertexShapeId;
@@ -1119,6 +1128,14 @@ class EditorController extends ChangeNotifier {
     }
 
     switch (cmd.def.id) {
+      case CommandId.save:
+        onFileCommand?.call(FileCommand.save, cmd.args, onOff);
+      case CommandId.saveAs:
+        onFileCommand?.call(FileCommand.saveAs, cmd.args, onOff);
+      case CommandId.export:
+        onFileCommand?.call(FileCommand.export, cmd.args, onOff);
+      case CommandId.autosave:
+        onFileCommand?.call(FileCommand.autosave, cmd.args, onOff);
       case CommandId.select:
         setTool(Tool.select);
       case CommandId.pan:

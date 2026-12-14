@@ -3,7 +3,6 @@
   "newDrawing": "Novo desenho",
   "openFile": "Abrir arquivo",
   "openFileFormats": ".skcad, DXF, SVG",
-  "filePickerSoon": "O seletor de arquivos será conectado na próxima etapa.",
   "searchDrawings": "Buscar desenhos",
   "templates": "Modelos",
   "recent": "Recentes",
@@ -306,5 +305,84 @@
   "cmdDescCenter": "Snap em centros",
   "cmdDescIntersection": "Snap em interseções",
   "cmdDescOrtho": "Trava o desenho na horizontal ou na vertical",
-  "cmdDescHelp": "Abre esta página de comandos"
+  "cmdDescHelp": "Abre esta página de comandos",
+  "shortcutGroupFile": "Arquivo",
+  "cmdGroupFile": "Arquivo",
+  "cmdDescSave": "Salva o desenho no arquivo",
+  "cmdDescSaveAs": "Salva uma cópia em outro arquivo",
+  "cmdDescExport": "Exporta para DXF, SVG ou PNG (ex.: export png)",
+  "cmdDescAutosave": "Liga ou desliga o salvamento automático",
+  "saveAs": "Salvar como…",
+  "exportMenu": "Exportar…",
+  "menuFile": "Arquivo",
+  "fileAutosave": "Salvamento automático",
+  "fileUnsaved": "alterações não salvas no arquivo",
+  "fileSaved": "Salvo em {name}",
+  "@fileSaved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSaveFailed": "Não foi possível salvar o arquivo.",
+  "fileOpenFailed": "Não foi possível abrir o arquivo: {error}",
+  "@fileOpenFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "fileOpenUnsupported": "Tipo de arquivo não suportado. Use .skcad ou .dxf.",
+  "fileExported": "Exportado: {name}",
+  "@fileExported": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fileExportFailed": "Não foi possível exportar.",
+  "filePngTooLarge": "A imagem ficaria grande demais ({size} px). Escolha uma resolução menor.",
+  "@filePngTooLarge": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "dxfImportReport": "DXF importado: {count} objetos. Ignorados: {skipped}.",
+  "@dxfImportReport": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "String"
+      }
+    }
+  },
+  "dxfImportOk": "DXF importado: {count} objetos.",
+  "@dxfImportOk": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dxfImportEmpty": "Nenhum objeto compatível encontrado no DXF.",
+  "exportTitle": "Exportar desenho",
+  "exportFormat": "Formato",
+  "exportIncludeDims": "Incluir cotas",
+  "exportKeepLayers": "Manter camadas e cores",
+  "exportOnlySelection": "Só a seleção",
+  "exportUnit": "Unidade do arquivo",
+  "exportPngResolution": "Resolução",
+  "exportBackground": "Fundo",
+  "exportBackgroundWhite": "Branco",
+  "exportBackgroundTransparent": "Transparente",
+  "exportIncludePerspective": "Incluir grade de perspectiva",
+  "exportAction": "Exportar",
+  "exportDimsNote": "As cotas saem como linhas e texto, não como cotas editáveis."
 }

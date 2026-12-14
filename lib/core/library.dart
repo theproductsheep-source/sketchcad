@@ -16,6 +16,7 @@ class RecentItem {
     required this.unit,
     required this.modified,
     this.pinned = false,
+    this.path,
   });
 
   final String id;
@@ -25,6 +26,10 @@ class RecentItem {
   DateTime modified;
   bool pinned;
 
+  /// Arquivo `.skcad` ligado a este desenho (só no desktop); nulo se o
+  /// desenho vive apenas dentro do app.
+  String? path;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
@@ -32,6 +37,7 @@ class RecentItem {
         'unit': unit.name,
         'modified': modified.toIso8601String(),
         'pinned': pinned,
+        if (path != null) 'path': path,
       };
 
   factory RecentItem.fromJson(Map<String, dynamic> json) => RecentItem(
@@ -41,6 +47,7 @@ class RecentItem {
         unit: LengthUnit.fromName(json['unit'] as String?),
         modified: DateTime.tryParse(json['modified'] as String? ?? '') ?? DateTime.now(),
         pinned: json['pinned'] as bool? ?? false,
+        path: json['path'] as String?,
       );
 }
 
@@ -113,6 +120,51 @@ class LibraryController extends ChangeNotifier {
       modified: DateTime.now(),
     ));
     _cache[doc.id] = doc;
+    _writeDoc(doc);
+    _writeItems();
+    notifyListeners();
+    return doc;
+  }
+
+  RecentItem? itemByPath(String path) {
+    for (final i in _items) {
+      if (i.path == path) return i;
+    }
+    return null;
+  }
+
+  /// Liga (ou desliga, com nulo) o desenho [id] a um arquivo em disco.
+  void linkFile(String id, String? path) {
+    final item = itemById(id);
+    if (item == null || item.path == path) return;
+    item.path = path;
+    _writeItems();
+    notifyListeners();
+  }
+
+  /// Traz para a biblioteca um desenho vindo de um arquivo. Se [path] já está
+  /// ligado a um desenho da biblioteca, o conteúdo dele é substituído; senão
+  /// nasce um desenho novo.
+  SketchDocument importDocument(SketchDocument source, {String? path}) {
+    final existing = path == null ? null : itemByPath(path);
+    final id = existing?.id ?? newId();
+    final doc = source.cloneAs(id);
+    if (existing == null) {
+      _items.add(RecentItem(
+        id: id,
+        name: doc.name,
+        template: TemplateKind.blank,
+        unit: doc.unit,
+        modified: DateTime.now(),
+        path: path,
+      ));
+    } else {
+      existing
+        ..name = doc.name
+        ..unit = doc.unit
+        ..modified = DateTime.now();
+    }
+    _cache[id] = doc;
     _writeDoc(doc);
     _writeItems();
     notifyListeners();

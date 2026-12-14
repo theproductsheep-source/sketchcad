@@ -1,8 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app.dart';
 import '../core/document.dart';
+import '../core/file_service.dart' show PickedFile;
+import '../core/import_dxf.dart';
+import '../core/skcad_file.dart';
 import '../core/library.dart';
 import '../core/theme.dart';
 import '../editor/editor_page.dart';
@@ -61,11 +66,61 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-void _openFile(BuildContext context) {
+Future<void> _openFile(BuildContext context) async {
+  final scope = AppScope.of(context);
   final l = AppLocalizations.of(context)!;
-  ScaffoldMessenger.of(context)
+  final messenger = ScaffoldMessenger.of(context);
+  final navigator = Navigator.of(context);
+  void say(String text) => messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(l.filePickerSoon)));
+    ..showSnackBar(SnackBar(content: Text(text)));
+
+  final PickedFile? picked;
+  try {
+    picked = await scope.files.pickOpen();
+  } on Object catch (e) {
+    say(l.fileOpenFailed('$e'));
+    return;
+  }
+  if (picked == null) return;
+
+  final baseName = picked.name.contains('.')
+      ? picked.name.substring(0, picked.name.lastIndexOf('.'))
+      : picked.name;
+  try {
+    switch (picked.extension) {
+      case skcadExtension:
+        final doc = decodeSkcad(utf8.decode(picked.bytes, allowMalformed: true), fallbackName: baseName);
+        final saved = scope.library.importDocument(doc, path: picked.path);
+        await navigator.push(
+          MaterialPageRoute<void>(builder: (_) => EditorPage(documentId: saved.id)),
+        );
+      case 'dxf':
+        final result = importDxf(picked.bytes, name: baseName);
+        if (result.imported == 0) {
+          say(l.dxfImportEmpty);
+          return;
+        }
+        final saved = scope.library.importDocument(result.document);
+        if (result.skipped.isEmpty) {
+          say(l.dxfImportOk(result.imported));
+        } else {
+          final skipped = result.skipped.entries.map((e) => '${e.key} (${e.value})').join(', ');
+          say(l.dxfImportReport(result.imported, skipped));
+        }
+        await navigator.push(
+          MaterialPageRoute<void>(builder: (_) => EditorPage(documentId: saved.id)),
+        );
+      default:
+        say(l.fileOpenUnsupported);
+    }
+  } on SkcadException catch (e) {
+    say(l.fileOpenFailed(e.message));
+  } on DxfException catch (e) {
+    say(l.fileOpenFailed(e.message));
+  } on Object catch (e) {
+    say(l.fileOpenFailed('$e'));
+  }
 }
 
 class _Logo extends StatelessWidget {
