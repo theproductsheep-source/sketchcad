@@ -11,6 +11,8 @@ App de prototipação e desenho técnico rápido, em Flutter, para **Windows, Li
 > O build e os testes rodam no GitHub Actions (`.github/workflows/build.yml`).
 > **macOS não faz parte das plataformas no momento.**
 
+Documento de produto: [docs/PRD.md](docs/PRD.md).
+
 ## Requisitos
 
 - Flutter 3.27 ou mais novo (Dart 3.5+)
