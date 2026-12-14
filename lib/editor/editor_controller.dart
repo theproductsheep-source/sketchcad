@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 
 import '../core/commands.dart';
 import '../core/document.dart';
+import '../core/freehand.dart';
 import '../core/geometry.dart';
 import '../core/offset.dart';
+import '../core/perspective.dart';
 import '../core/units.dart';
 
 enum Tool {
@@ -16,8 +18,10 @@ enum Tool {
   circle,
   arc,
   polyline,
+  brush,
   offset,
   dim,
+  perspective,
   pan;
 
   /// Ferramentas que desenham arrastando (pressionar, arrastar, soltar).
@@ -74,14 +78,15 @@ enum FileCommand { save, saveAs, export, autosave }
 typedef FileCommandHandler = void Function(FileCommand command, List<String> args, bool? onOff);
 
 /// Tipo do ponto de captura sob o cursor (muda o desenho do indicador).
-enum SnapKind { endpoint, midpoint, center, intersection }
+enum SnapKind { endpoint, midpoint, center, intersection, perspective }
 
 /// Estado do desenho num instante, para desfazer e refazer.
 class _Snapshot {
-  _Snapshot(this.shapes, this.layers);
+  _Snapshot(this.shapes, this.layers, this.perspective);
 
   final List<Shape> shapes;
   final List<Layer> layers;
+  final PerspectiveGrid? perspective;
 }
 
 /// Estado e regras do editor: ferramenta ativa, seleção, vista (zoom e
@@ -122,6 +127,9 @@ class EditorController extends ChangeNotifier {
   bool snapCenter = true;
   bool snapIntersection = true;
   bool ortho = false;
+
+  /// Captura os cruzamentos da grade de perspectiva.
+  bool snapPerspective = true;
   double snapRadiusPx = 14;
 
   /// Espaçamento fixo da grade em mm; nulo = automático conforme o zoom.
@@ -345,6 +353,10 @@ class EditorController extends ChangeNotifier {
     _tool = tool;
     _clearDraft();
     notice = null;
+    if (tool == Tool.perspective) {
+      showPerspective();
+      return;
+    }
     notifyListeners();
   }
 
@@ -427,6 +439,10 @@ class EditorController extends ChangeNotifier {
         'radius': snapRadiusPx,
         'gridStep': customGridMm ?? 0,
         'rulers': showRulers,
+        'brushW': brushWidthPx,
+        'brushS': brushSmoothing,
+        'brushP': brushPressure,
+        'perspSnap': snapPerspective,
       };
 
   void applyPrefs(Map<String, dynamic> m) {
@@ -440,6 +456,10 @@ class EditorController extends ChangeNotifier {
     final step = (m['gridStep'] as num?)?.toDouble() ?? 0;
     customGridMm = step > 0 ? step : null;
     showRulers = m['rulers'] as bool? ?? showRulers;
+    brushWidthPx = ((m['brushW'] as num?)?.toDouble() ?? brushWidthPx).clamp(0.5, 30).toDouble();
+    brushSmoothing = ((m['brushS'] as num?)?.toInt() ?? brushSmoothing).clamp(0, 3).toInt();
+    brushPressure = m['brushP'] as bool? ?? brushPressure;
+    snapPerspective = m['perspSnap'] as bool? ?? snapPerspective;
     notifyListeners();
   }
 
@@ -542,6 +562,16 @@ class EditorController extends ChangeNotifier {
           }
         }
       }
+      final grid = document.perspective;
+      if (grid != null && grid.visible && snapPerspective) {
+        if (!identical(_nodesFor, grid)) {
+          _nodesFor = grid;
+          _nodes = grid.nodes();
+        }
+        for (final n in _nodes) {
+          consider(n, SnapKind.perspective);
+        }
+      }
       if (snapIntersection && candidates.length > 1 && candidates.length <= 40) {
         for (var i = 0; i < candidates.length; i++) {
           for (var j = i + 1; j < candidates.length; j++) {
@@ -565,7 +595,10 @@ class EditorController extends ChangeNotifier {
       final step = gridStepMm;
       p = Vec2((p.x / step).roundToDouble() * step, (p.y / step).roundToDouble() * step);
     }
-    if (ortho && from != null) {
+    final lockGrid = document.perspective;
+    if (lockGrid != null && lockGrid.visible && lockGrid.lockDirections && from != null) {
+      p = lockGrid.lockTo(from, p);
+    } else if (ortho && from != null) {
       final dx = (p.x - from.x).abs();
       final dy = (p.y - from.y).abs();
       p = dx >= dy ? Vec2(p.x, from.y) : Vec2(from.x, p.y);
@@ -575,7 +608,7 @@ class EditorController extends ChangeNotifier {
 
   /// Atualiza a posição do cursor (mouse passando sobre o canvas).
   void setCursor(Vec2? world) {
-    if (_anchor != null) return; // durante o desenho, quem atualiza é updateDraw
+    if (_anchor != null || _brushing) return; // durante o desenho, quem atualiza é updateDraw
     if (world == null) {
       cursor = null;
       snapHit = null;
@@ -664,6 +697,9 @@ class EditorController extends ChangeNotifier {
 
   void _clearDraft() {
     draft = null;
+    _brushing = false;
+    _brushPts = [];
+    _brushPr = null;
     _anchor = null;
     snapHit = null;
     snapKind = null;
@@ -1152,6 +1188,23 @@ class EditorController extends ChangeNotifier {
         setArcByCenter(byCenter);
       case CommandId.polyline:
         setTool(Tool.polyline);
+      case CommandId.brush:
+        if (cmd.args.isNotEmpty) {
+          final value = double.tryParse(cmd.args.first.replaceAll(',', '.'));
+          if (value != null) setBrushWidth(value);
+        }
+        setTool(Tool.brush);
+      case CommandId.perspective:
+        final arg = cmd.args.isEmpty ? null : cmd.args.first;
+        if (onOff == false) {
+          hidePerspective();
+        } else {
+          if (arg == '1' || arg == '2') {
+            showPerspective();
+            setPerspectiveMode(arg == '1' ? PerspectiveMode.onePoint : PerspectiveMode.twoPoint);
+          }
+          setTool(Tool.perspective);
+        }
       case CommandId.offset:
         if (cmd.args.isNotEmpty) {
           final value = LengthUnit.parseNumber(cmd.args.first);
@@ -1211,6 +1264,194 @@ class EditorController extends ChangeNotifier {
         onHelp?.call();
     }
     return CommandResult.ok;
+  }
+
+  // ------------------------------------------------------------------ pincel
+
+  /// Espessura do pincel, em pixels.
+  double brushWidthPx = 2.5;
+
+  /// 0 (fiel ao gesto) a 3 (bem suave).
+  int brushSmoothing = 1;
+
+  /// Usa a pressão da caneta, quando ela informa.
+  bool brushPressure = true;
+
+  List<Vec2> _brushPts = [];
+  List<double>? _brushPr;
+  bool _brushing = false;
+
+  bool get isBrushing => _brushing;
+
+  void setBrushWidth(double px) {
+    brushWidthPx = px.clamp(0.5, 30).toDouble();
+    _prefsChanged();
+  }
+
+  void setBrushSmoothing(int level) {
+    brushSmoothing = level.clamp(0, 3).toInt();
+    _prefsChanged();
+  }
+
+  void toggleBrushPressure() {
+    brushPressure = !brushPressure;
+    _prefsChanged();
+  }
+
+  /// Começa um traço em [world]. [pressure] (0 a 1) vem de canetas com
+  /// sensor de pressão; mouse e dedo não informam.
+  void brushStart(Vec2 world, {double? pressure}) {
+    if (_tool != Tool.brush) return;
+    _brushing = true;
+    _draftId = newId();
+    _brushPts = [world];
+    _brushPr = brushPressure && pressure != null ? [pressure] : null;
+    cursor = world;
+    _updateBrushDraft();
+    notifyListeners();
+  }
+
+  void brushMove(Vec2 world, {double? pressure}) {
+    if (!_brushing) return;
+    // Ignora movimentos de menos de ~1 pixel: o traço não ganha nada com eles.
+    if (world.distanceTo(_brushPts.last) * scale < 1.2) return;
+    _brushPts.add(world);
+    final pr = _brushPr;
+    if (pr != null) pr.add(pressure ?? pr.last);
+    cursor = world;
+    _updateBrushDraft();
+    notifyListeners();
+  }
+
+  void _updateBrushDraft() {
+    draft = FreehandShape(
+      id: _draftId,
+      layer: activeLayer,
+      style: ShapeStyle(width: brushWidthPx),
+      points: List.of(_brushPts),
+      pressures: _brushPr == null ? null : List.of(_brushPr!),
+    );
+  }
+
+  /// Termina o traço: simplifica, suaviza e grava no desenho.
+  void brushEnd() {
+    if (!_brushing) return;
+    final raw = StrokePoints(_brushPts, _brushPr);
+    _brushing = false;
+    _brushPts = [];
+    _brushPr = null;
+    draft = null;
+    final done = raw.points.length < 2
+        ? raw
+        : finishStroke(raw, smoothing: brushSmoothing, scale: scale);
+    addShape(
+      FreehandShape(
+        id: _draftId,
+        layer: activeLayer,
+        style: ShapeStyle(width: brushWidthPx),
+        points: List.unmodifiable(done.points),
+        pressures: done.pressures,
+      ),
+      select: false,
+    );
+  }
+
+  void brushCancel() {
+    if (!_brushing) return;
+    _brushing = false;
+    _brushPts = [];
+    _brushPr = null;
+    draft = null;
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------- perspectiva
+
+  PerspectiveGrid? _nodesFor;
+  List<Vec2> _nodes = const [];
+  PerspectiveHandle? _perspDrag;
+
+  PerspectiveGrid? get perspective => document.perspective;
+
+  /// Área do desenho que aparece na tela, em mm.
+  BBox visibleWorldBox() {
+    final size = viewSize.isEmpty ? const Size(1000, 700) : viewSize;
+    final a = toWorld(Offset.zero);
+    final b = toWorld(Offset(size.width, size.height));
+    return BBox(a.x, a.y, b.x - a.x, b.y - a.y);
+  }
+
+  /// Troca a grade por [grid] (um passo no histórico).
+  void updatePerspective(PerspectiveGrid grid) {
+    _pushUndo();
+    document.perspective = grid;
+    _changed();
+  }
+
+  /// Mostra a grade; se o desenho ainda não tem uma, cria uma na área visível.
+  void showPerspective() {
+    final grid = document.perspective;
+    if (grid == null) {
+      updatePerspective(PerspectiveGrid.fitting(visibleWorldBox()));
+    } else if (!grid.visible) {
+      updatePerspective(grid.copyWith(visible: true));
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void hidePerspective() {
+    final grid = document.perspective;
+    if (grid == null || !grid.visible) return;
+    updatePerspective(grid.copyWith(visible: false));
+    if (_tool == Tool.perspective) setTool(Tool.select);
+  }
+
+  void setPerspectiveMode(PerspectiveMode mode) {
+    final grid = document.perspective;
+    if (grid == null || grid.mode == mode) return;
+    final width = grid.width > 0 ? grid.width : (grid.vpRight - grid.vpLeft).abs() * 0.25;
+    updatePerspective(grid.copyWith(mode: mode, width: width));
+  }
+
+  void toggleSnapPerspective() {
+    snapPerspective = !snapPerspective;
+    _prefsChanged();
+  }
+
+  /// Alça da grade sob [world] (só com a ferramenta Perspectiva).
+  PerspectiveHandle? perspectiveHandleAt(Vec2 world) {
+    final grid = document.perspective;
+    if (_tool != Tool.perspective || grid == null || !grid.visible) return null;
+    var best = 12 / scale;
+    PerspectiveHandle? found;
+    for (final e in grid.handles().entries) {
+      final d = world.distanceTo(e.value);
+      if (d < best) {
+        best = d;
+        found = e.key;
+      }
+    }
+    return found;
+  }
+
+  void beginPerspectiveDrag(PerspectiveHandle handle) {
+    _perspDrag = handle;
+    beginMove();
+  }
+
+  void dragPerspective(Vec2 world) {
+    final handle = _perspDrag;
+    final grid = document.perspective;
+    if (handle == null || grid == null) return;
+    _moved = true;
+    document.perspective = grid.moveHandle(handle, world);
+    _changed();
+  }
+
+  void endPerspectiveDrag() {
+    _perspDrag = null;
+    endMove();
   }
 
   // -------------------------------------------------------------- conteúdo
@@ -1438,7 +1679,7 @@ class EditorController extends ChangeNotifier {
   // ------------------------------------------------------ desfazer / refazer
 
   _Snapshot _snapshot() =>
-      _Snapshot(List.of(document.shapes), [for (final l in document.layers) l.copy()]);
+      _Snapshot(List.of(document.shapes), [for (final l in document.layers) l.copy()], document.perspective);
 
   /// Restaura um estado, mantendo a visibilidade atual das camadas quando
   /// a estrutura delas não mudou (ocultar uma camada não é desfeito).
@@ -1446,6 +1687,7 @@ class EditorController extends ChangeNotifier {
     final current = document.layers;
     final sameCount = current.length == snap.layers.length;
     document.shapes = List.of(snap.shapes);
+    document.perspective = snap.perspective;
     document.layers = [
       for (var i = 0; i < snap.layers.length; i++)
         snap.layers[i].copy()..visible = sameCount ? current[i].visible : snap.layers[i].visible,

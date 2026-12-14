@@ -133,7 +133,7 @@ class _EditorPageState extends State<EditorPage> {
       context,
       initial: _exportOptions,
       hasSelection: controller.selectionCount > 0,
-      hasPerspective: false,
+      hasPerspective: controller.perspective != null,
     );
     if (options == null) return;
     _exportOptions = options;
@@ -208,6 +208,10 @@ class _EditorPageState extends State<EditorPage> {
         c.setTool(Tool.arc);
       case AppAction.toolPolyline:
         c.setTool(Tool.polyline);
+      case AppAction.toolBrush:
+        c.setTool(Tool.brush);
+      case AppAction.toolPerspective:
+        c.setTool(Tool.perspective);
       case AppAction.toolOffset:
         c.setTool(Tool.offset);
       case AppAction.toolDimension:

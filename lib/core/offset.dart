@@ -79,7 +79,7 @@ OffsetResult offsetShape(Shape source, double distance, Vec2 side, {required Str
       ));
     case PolylineShape poly:
       return _offsetPolyline(poly, distance, side, id);
-    case DimensionShape():
+    case DimensionShape() || FreehandShape():
       return const OffsetResult.fail(OffsetError.unsupported);
   }
 }

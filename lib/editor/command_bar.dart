@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/commands.dart';
 import '../core/geometry.dart';
+import '../core/perspective.dart';
 import '../core/theme.dart';
 import '../l10n/app_localizations.dart';
 import '../ui/labels.dart';
@@ -74,7 +75,8 @@ class ToolHintBar extends StatelessWidget {
         final tool = controller.tool;
         final notice = controller.notice;
         final shownNotice = notice != null && notice != Notice.unknownCommand ? notice : null;
-        if (!tool.isClickTool && shownNotice == null) return const SizedBox.shrink();
+        final hasControls = tool.isClickTool || tool == Tool.brush || tool == Tool.perspective;
+        if (!hasControls && shownNotice == null) return const SizedBox.shrink();
 
         String? warning;
         if (shownNotice != null) {
@@ -111,6 +113,95 @@ class ToolHintBar extends StatelessWidget {
                     : null,
                 child: Text(l.polyClose),
               ));
+          case Tool.brush:
+            controls
+              ..add(_LabeledSlider(
+                label: l.brushThickness,
+                value: controller.brushWidthPx,
+                min: 0.5,
+                max: 12,
+                text: controller.brushWidthPx.toStringAsFixed(1),
+                onChanged: controller.setBrushWidth,
+              ))
+              ..add(Text(l.brushSmoothing, style: const TextStyle(fontSize: 12)))
+              ..addAll([
+                for (var i = 0; i < 4; i++)
+                  ChoiceChip(
+                    label: Text([
+                      l.brushSmoothNone,
+                      l.brushSmoothLow,
+                      l.brushSmoothMid,
+                      l.brushSmoothHigh,
+                    ][i]),
+                    selected: controller.brushSmoothing == i,
+                    onSelected: (_) => controller.setBrushSmoothing(i),
+                  ),
+              ])
+              ..add(FilterChip(
+                label: Text(l.brushPressure),
+                selected: controller.brushPressure,
+                onSelected: (_) => controller.toggleBrushPressure(),
+              ));
+          case Tool.perspective:
+            final grid = controller.perspective;
+            if (grid != null) {
+              final two = grid.isTwoPoint;
+              controls
+                ..add(ChoiceChip(
+                  label: Text(l.perspMode1),
+                  selected: !two,
+                  onSelected: (_) => controller.setPerspectiveMode(PerspectiveMode.onePoint),
+                ))
+                ..add(ChoiceChip(
+                  label: Text(l.perspMode2),
+                  selected: two,
+                  onSelected: (_) => controller.setPerspectiveMode(PerspectiveMode.twoPoint),
+                ))
+                ..add(_LabeledSlider(
+                  label: l.perspDensity,
+                  value: grid.density.toDouble(),
+                  min: PerspectiveGrid.minDensity.toDouble(),
+                  max: PerspectiveGrid.maxDensity.toDouble(),
+                  divisions: PerspectiveGrid.maxDensity - PerspectiveGrid.minDensity,
+                  text: '${grid.density}',
+                  onChanged: (v) => controller.updatePerspective(grid.copyWith(density: v.round())),
+                ))
+                ..add(FilterChip(
+                  label: Text(two ? l.perspLeft : l.perspFront),
+                  selected: grid.showLeft,
+                  onSelected: (v) => controller.updatePerspective(grid.copyWith(showLeft: v)),
+                ))
+                ..add(FilterChip(
+                  label: Text(two ? l.perspRight : l.perspDepth),
+                  selected: grid.showRight,
+                  onSelected: (v) => controller.updatePerspective(grid.copyWith(showRight: v)),
+                ))
+                ..add(FilterChip(
+                  label: Text(two ? l.perspFloor : l.perspRings),
+                  selected: grid.showFloor,
+                  onSelected: (v) => controller.updatePerspective(grid.copyWith(showFloor: v)),
+                ))
+                ..add(FilterChip(
+                  label: Text(l.perspHorizon),
+                  selected: grid.showHorizon,
+                  onSelected: (v) => controller.updatePerspective(grid.copyWith(showHorizon: v)),
+                ))
+                ..add(FilterChip(
+                  label: Text(l.perspSnap),
+                  selected: controller.snapPerspective,
+                  onSelected: (_) => controller.toggleSnapPerspective(),
+                ))
+                ..add(FilterChip(
+                  label: Text(l.perspLock),
+                  selected: grid.lockDirections,
+                  onSelected: (v) =>
+                      controller.updatePerspective(grid.copyWith(lockDirections: v)),
+                ))
+                ..add(OutlinedButton(
+                  onPressed: controller.hidePerspective,
+                  child: Text(l.perspHide),
+                ));
+            }
           case Tool.offset:
             controls.add(_DistanceField(controller: controller));
           case Tool.dim:
@@ -136,6 +227,11 @@ class ToolHintBar extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (tool == Tool.brush || tool == Tool.perspective)
+                  Text(
+                    tool == Tool.brush ? l.brushHint : l.perspHint,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                  ),
                 if (tool.isClickTool)
                   Text(
                     hintText(l, controller.hint),
@@ -173,6 +269,48 @@ class ToolHintBar extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Controle deslizante com rótulo e valor, para a barra de dicas.
+class _LabeledSlider extends StatelessWidget {
+  const _LabeledSlider({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.text,
+    required this.onChanged,
+    this.divisions,
+  });
+
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final int? divisions;
+  final String text;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12)),
+        SizedBox(
+          width: 130,
+          child: Slider(
+            value: value.clamp(min, max).toDouble(),
+            min: min,
+            max: max,
+            divisions: divisions,
+            onChanged: onChanged,
+          ),
+        ),
+        SizedBox(width: 28, child: Text(text, style: const TextStyle(fontSize: 12))),
+      ],
     );
   }
 }

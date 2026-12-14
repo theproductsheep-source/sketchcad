@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 
 import '../core/exporters.dart';
-import '../core/geometry.dart' show DimensionShape;
+import '../core/geometry.dart' show DimensionShape, Segment;
 import '../core/file_service.dart';
 import '../core/library.dart';
 import '../core/settings.dart';
@@ -139,15 +139,19 @@ class DocumentFiles extends ChangeNotifier {
       dimText: dimText,
       selection: controller.selectedIds,
     );
+    final grid = controller.document.perspective;
+    final guides = options.includePerspective && grid != null
+        ? [for (final line in grid.lines()) line.segment]
+        : const <Segment>[];
     try {
       final Uint8List bytes;
       switch (options.format) {
         case ExportFormat.dxf:
-          bytes = Uint8List.fromList(utf8.encode(buildDxf(ctx)));
+          bytes = Uint8List.fromList(utf8.encode(buildDxf(ctx, extraGuides: guides)));
         case ExportFormat.svg:
-          bytes = Uint8List.fromList(utf8.encode(buildSvg(ctx)));
+          bytes = Uint8List.fromList(utf8.encode(buildSvg(ctx, extraGuides: guides)));
         case ExportFormat.png:
-          bytes = await renderPng(ctx);
+          bytes = await renderPng(ctx, extraGuides: guides);
       }
       final chosen = await files.pickSave(
         fileName: '${_safeName(doc.name)}.${options.format.extension}',

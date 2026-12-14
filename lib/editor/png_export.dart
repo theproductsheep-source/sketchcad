@@ -128,6 +128,17 @@ void _paint(
       }
       if (p.closed) path.close();
       _drawPath(canvas, path, stroke, s.style.dash, width);
+    case FreehandShape free:
+      final pts = free.points;
+      if (pts.length == 1) {
+        canvas.drawCircle(_o(pts.first), width / 2, ui.Paint()..color = color);
+        break;
+      }
+      final base = exportWidthPx(ctx.doc, s) * pxToMm;
+      for (var i = 0; i + 1 < pts.length; i++) {
+        stroke.strokeWidth = base * (free.factorAt(i) + free.factorAt(i + 1)) / 2;
+        canvas.drawLine(_o(pts[i]), _o(pts[i + 1]), stroke);
+      }
     case DimensionShape d:
       final g = d.geometry;
       final lines = ui.Path();

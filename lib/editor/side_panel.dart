@@ -184,6 +184,11 @@ class SidePanel extends StatelessWidget {
               (d) => arc.withParams(end: normalizeAngle(d * math.pi / 180))),
           _InfoRow(label: l.propArcLength, value: unit.format(arc.length, locale)),
         ];
+      case FreehandShape free:
+        return [
+          _InfoRow(label: l.propVertices, value: '${free.points.length}'),
+          _InfoRow(label: l.propTotalLength, value: unit.format(free.length, locale)),
+        ];
       case PolylineShape poly:
         return [
           _InfoRow(label: l.propVertices, value: '${poly.vertexCount}'),

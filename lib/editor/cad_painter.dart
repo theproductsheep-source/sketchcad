@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/geometry.dart';
+import '../core/perspective.dart';
 import '../core/theme.dart';
 import '../ui/shape_painting.dart';
 import 'editor_controller.dart';
@@ -24,6 +25,7 @@ class CadPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..color = colors.canvas);
     _paintGrid(canvas, size);
     _paintPage(canvas);
+    _paintPerspective(canvas, toScreen);
 
     // Objetos, na ordem de criação.
     final doc = c.document;
@@ -88,7 +90,9 @@ class CadPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4
       ..color = colors.accent;
-    if (draft is DimensionShape) {
+    if (draft is FreehandShape) {
+      paintFreehand(canvas, draft, toScreen, draftPaint..strokeWidth = c.brushWidthPx);
+    } else if (draft is DimensionShape) {
       paintShape(canvas, draft, toScreen, c.scale, draftPaint, labeler: labeler);
     } else if (draft != null) {
       paintDashed(canvas, shapePath(draft, toScreen, c.scale), draftPaint);
@@ -124,6 +128,64 @@ class CadPainter extends CustomPainter {
     if (hit != null) _paintSnapMarker(canvas, toScreen(hit), c.snapKind);
   }
 
+  static const _perspColors = <PerspectivePlane, Color>{
+    PerspectivePlane.left: Color(0xFF378ADD),
+    PerspectivePlane.front: Color(0xFF378ADD),
+    PerspectivePlane.right: Color(0xFFEF9F27),
+    PerspectivePlane.depth: Color(0xFFEF9F27),
+    PerspectivePlane.floor: Color(0xFF639922),
+    PerspectivePlane.horizon: Color(0xFF8A8F98),
+  };
+
+  /// Grade de perspectiva (guia) e, com a ferramenta Perspectiva, as alças.
+  void _paintPerspective(Canvas canvas, Offset Function(Vec2) toScreen) {
+    final grid = controller.document.perspective;
+    if (grid == null || !grid.visible) return;
+    final size = controller.viewSize;
+    final view = Offset.zero & (size.isEmpty ? const Size(4000, 4000) : size);
+    final paints = {
+      for (final e in _perspColors.entries)
+        e.key: Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = e.key == PerspectivePlane.horizon ? 1.2 : 0.8
+          ..color = e.value.withValues(alpha: e.key == PerspectivePlane.horizon ? 0.9 : 0.55),
+    };
+    canvas.save();
+    canvas.clipRect(view);
+    for (final line in grid.lines()) {
+      final a = toScreen(line.a);
+      final b = toScreen(line.b);
+      // Linhas muito fora da tela só custam tempo.
+      if ((a.dx < view.left - 5000 && b.dx < view.left - 5000) ||
+          (a.dx > view.right + 5000 && b.dx > view.right + 5000)) {
+        continue;
+      }
+      canvas.drawLine(a, b, paints[line.plane]!);
+    }
+    canvas.restore();
+
+    if (controller.tool != Tool.perspective) return;
+    final fill = Paint()..color = colors.canvas;
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = colors.accent;
+    for (final entry in grid.handles().entries) {
+      final center = toScreen(entry.value);
+      if (entry.key == PerspectiveHandle.vpLeft || entry.key == PerspectiveHandle.vpRight) {
+        // Pontos de fuga: círculo com cruz.
+        canvas.drawCircle(center, 7, fill);
+        canvas.drawCircle(center, 7, edge);
+        canvas.drawLine(center + const Offset(-4, 0), center + const Offset(4, 0), edge);
+        canvas.drawLine(center + const Offset(0, -4), center + const Offset(0, 4), edge);
+      } else {
+        final rect = Rect.fromCenter(center: center, width: 10, height: 10);
+        canvas.drawRect(rect, fill);
+        canvas.drawRect(rect, edge);
+      }
+    }
+  }
+
   void _paintSnapMarker(Canvas canvas, Offset center, SnapKind? kind) {
     final paint = Paint()
       ..style = PaintingStyle.stroke
@@ -143,6 +205,14 @@ class CadPainter extends CustomPainter {
       case SnapKind.intersection:
         canvas.drawLine(center + const Offset(-6, -6), center + const Offset(6, 6), paint);
         canvas.drawLine(center + const Offset(-6, 6), center + const Offset(6, -6), paint);
+      case SnapKind.perspective:
+        final diamond = Path()
+          ..moveTo(center.dx, center.dy - 7)
+          ..lineTo(center.dx + 7, center.dy)
+          ..lineTo(center.dx, center.dy + 7)
+          ..lineTo(center.dx - 7, center.dy)
+          ..close();
+        canvas.drawPath(diamond, paint);
       case SnapKind.endpoint || null:
         canvas.drawRect(Rect.fromCenter(center: center, width: 12, height: 12), paint);
         canvas.drawCircle(center, 2, Paint()..color = colors.accent);

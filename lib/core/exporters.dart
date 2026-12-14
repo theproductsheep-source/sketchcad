@@ -268,6 +268,29 @@ String _svgShape(ExportContext ctx, Shape s) {
       return poly.closed
           ? '<polygon points="$pts" $stroke/>'
           : '<polyline points="$pts" $stroke/>';
+    case FreehandShape free:
+      final pts = free.points;
+      if (pts.length == 1) {
+        final width = exportWidthPx(ctx.doc, s) * pxToMm;
+        final c = hexColor(ctx.options.keepLayers ? exportColor(ctx.doc, s) : _inkColor);
+        return '<circle cx="${fmtNum(pts.first.x)}" cy="${fmtNum(pts.first.y)}" '
+            'r="${fmtNum(width / 2)}" fill="$c" stroke="none"/>';
+      }
+      if (free.pressures == null) {
+        final list = pts.map((p) => '${fmtNum(p.x)},${fmtNum(p.y)}').join(' ');
+        return '<polyline points="$list" $stroke/>';
+      }
+      final base = exportWidthPx(ctx.doc, s) * pxToMm;
+      final color = hexColor(ctx.options.keepLayers ? exportColor(ctx.doc, s) : _inkColor);
+      final b = StringBuffer('<g stroke="$color">');
+      for (var i = 0; i + 1 < pts.length; i++) {
+        final w = base * (free.factorAt(i) + free.factorAt(i + 1)) / 2;
+        b.write('<line x1="${fmtNum(pts[i].x)}" y1="${fmtNum(pts[i].y)}" '
+            'x2="${fmtNum(pts[i + 1].x)}" y2="${fmtNum(pts[i + 1].y)}" '
+            'stroke-width="${fmtNum(w)}"/>');
+      }
+      b.write('</g>');
+      return b.toString();
     case DimensionShape dim:
       final color = hexColor(ctx.options.keepLayers ? exportColor(ctx.doc, dim) : _inkColor);
       final g = dim.geometry;
@@ -481,6 +504,8 @@ String buildDxf(ExportContext ctx, {List<Segment> extraGuides = const []}) {
         g(51, fmtNum(normalizeAngle(a.end) * 180 / math.pi));
       case PolylineShape p:
         polyline(p, p.points, p.closed);
+      case FreehandShape f:
+        if (f.points.length >= 2) polyline(f, f.points, false);
       case DimensionShape d:
         final geo = d.geometry;
         for (final seg in geo.lines) {

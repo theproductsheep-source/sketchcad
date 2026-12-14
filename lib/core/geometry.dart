@@ -350,6 +350,16 @@ sealed class Shape {
           points: [for (final p in json['pts'] as List) Vec2.fromJson(p)],
           closed: json['closed'] as bool? ?? false,
         );
+      case 'free':
+        return FreehandShape(
+          id: id,
+          layer: layer,
+          style: style,
+          points: [for (final p in json['pts'] as List) Vec2.fromJson(p)],
+          pressures: json['pr'] == null
+              ? null
+              : [for (final v in json['pr'] as List) (v as num).toDouble()],
+        );
       case 'dim':
         return DimensionShape(
           id: id,
@@ -1018,6 +1028,121 @@ class PolylineShape extends Shape {
         ...style.toJson(),
         'pts': [for (final p in points) p.toJson()],
         'closed': closed,
+      };
+}
+
+/// Traço à mão livre (pincel): uma sequência de pontos já suavizada.
+///
+/// [pressures] (opcional, um valor de 0 a 1 por ponto) vem de canetas com
+/// sensibilidade à pressão e varia a espessura ao longo do traço. Para não
+/// pesar na captura e nos cálculos, só as pontas contam como pontos de
+/// captura e o traço não tem segmentos nem alças.
+class FreehandShape extends Shape {
+  const FreehandShape({
+    required super.id,
+    required super.layer,
+    super.style,
+    required this.points,
+    this.pressures,
+  });
+
+  final List<Vec2> points;
+  final List<double>? pressures;
+
+  /// Multiplicador da espessura para uma pressão [p] (0 a 1).
+  static double widthFactor(double p) => 0.3 + 1.2 * p.clamp(0.0, 1.0);
+
+  /// Multiplicador de espessura do ponto [i] (1 sem pressão).
+  double factorAt(int i) {
+    final pr = pressures;
+    return pr == null || i >= pr.length ? 1.0 : widthFactor(pr[i]);
+  }
+
+  double get length {
+    var sum = 0.0;
+    for (var i = 0; i + 1 < points.length; i++) {
+      sum += points[i].distanceTo(points[i + 1]);
+    }
+    return sum;
+  }
+
+  @override
+  String get kind => 'free';
+
+  @override
+  BBox get bounds {
+    var minX = points.first.x, maxX = points.first.x, minY = points.first.y, maxY = points.first.y;
+    for (final p in points) {
+      minX = math.min(minX, p.x);
+      maxX = math.max(maxX, p.x);
+      minY = math.min(minY, p.y);
+      maxY = math.max(maxY, p.y);
+    }
+    return BBox(minX, minY, maxX - minX, maxY - minY);
+  }
+
+  @override
+  List<Vec2> get endpoints => points.length < 2 ? points : [points.first, points.last];
+
+  @override
+  List<Vec2> get midpoints => const [];
+
+  @override
+  List<Vec2> get centers => const [];
+
+  @override
+  List<Segment> get segments => const [];
+
+  @override
+  List<Vec2> get handles => const [];
+
+  @override
+  Shape translated(Vec2 d) => FreehandShape(
+        id: id,
+        layer: layer,
+        style: style,
+        points: [for (final p in points) p + d],
+        pressures: pressures,
+      );
+
+  @override
+  Shape moveHandle(int index, Vec2 to) => this;
+
+  @override
+  Shape copyWith({int? layer, ShapeStyle? style}) => FreehandShape(
+        id: id,
+        layer: layer ?? this.layer,
+        style: style ?? this.style,
+        points: points,
+        pressures: pressures,
+      );
+
+  @override
+  bool hitTest(Vec2 p, double tolerance) {
+    if (points.length == 1) return p.distanceTo(points.first) <= tolerance;
+    for (var i = 0; i + 1 < points.length; i++) {
+      if (distanceToSegment(p, points[i], points[i + 1]) <= tolerance) return true;
+    }
+    return false;
+  }
+
+  @override
+  bool touchesBox(BBox box) {
+    if (points.length == 1) return box.contains(points.first);
+    for (var i = 0; i + 1 < points.length; i++) {
+      if (segmentIntersectsBox(points[i], points[i + 1], box)) return true;
+    }
+    return false;
+  }
+
+  @override
+  Map<String, dynamic> toJson() => {
+        'type': 'free',
+        'id': id,
+        'layer': layer,
+        ...style.toJson(),
+        'pts': [for (final p in points) p.toJson()],
+        if (pressures != null) 'pr': [for (final v in pressures!) (v * 100).round() / 100],
       };
 }
 

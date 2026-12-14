@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'geometry.dart';
+import 'perspective.dart';
 import 'units.dart';
 
 /// Área de trabalho do desenho. As folhas são medidas em milímetros (paisagem).
@@ -104,6 +105,7 @@ class SketchDocument {
     this.page = PageSize.unlimited,
     List<Shape>? shapes,
     List<Layer>? layers,
+    this.perspective,
   })  : shapes = shapes ?? [],
         layers = (layers == null || layers.isEmpty) ? defaultLayers() : layers;
 
@@ -115,6 +117,9 @@ class SketchDocument {
   PageSize page;
   List<Shape> shapes;
   List<Layer> layers;
+
+  /// Grade de perspectiva (guia), se o desenho tiver uma.
+  PerspectiveGrid? perspective;
 
   static List<Layer> defaultLayers() => [
         Layer(builtin: 0),
@@ -177,6 +182,7 @@ class SketchDocument {
         'page': page.name,
         'layers': layers.map((l) => l.toJson()).toList(),
         'shapes': shapes.map((s) => s.toJson()).toList(),
+        if (perspective != null) 'persp': perspective!.toJson(),
       };
 
   factory SketchDocument.fromJson(Map<String, dynamic> json) {
@@ -200,6 +206,9 @@ class SketchDocument {
       shapes: ((json['shapes'] as List?) ?? const [])
           .map((e) => Shape.fromJson((e as Map).cast<String, dynamic>()))
           .toList(),
+      perspective: json['persp'] is Map
+          ? PerspectiveGrid.fromJson((json['persp'] as Map).cast<String, dynamic>())
+          : null,
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show PointMode;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
@@ -89,6 +90,35 @@ void drawShape(
   }
 }
 
+/// Traço à mão livre: pontas arredondadas e, com pressão, espessura variável.
+void paintFreehand(Canvas canvas, FreehandShape free, ToScreen toScreen, Paint paint) {
+  final p = Paint()
+    ..color = paint.color
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..isAntiAlias = true
+    ..maskFilter = paint.maskFilter
+    ..strokeWidth = paint.strokeWidth;
+  final pts = [for (final v in free.points) toScreen(v)];
+  if (pts.length == 1) {
+    canvas.drawPoints(PointMode.points, pts, p);
+    return;
+  }
+  if (free.pressures == null) {
+    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (var i = 1; i < pts.length; i++) {
+      path.lineTo(pts[i].dx, pts[i].dy);
+    }
+    canvas.drawPath(path, p);
+    return;
+  }
+  for (var i = 0; i + 1 < pts.length; i++) {
+    p.strokeWidth = paint.strokeWidth * (free.factorAt(i) + free.factorAt(i + 1)) / 2;
+    canvas.drawLine(pts[i], pts[i + 1], p);
+  }
+}
+
 void paintShape(
   Canvas canvas,
   Shape shape,
@@ -102,6 +132,8 @@ void paintShape(
       canvas.drawPath(shapePath(arc, toScreen, scale), paint);
     case PolylineShape poly:
       canvas.drawPath(shapePath(poly, toScreen, scale), paint);
+    case FreehandShape free:
+      paintFreehand(canvas, free, toScreen, paint);
     case DimensionShape dim:
       paintDimension(canvas, dim, toScreen, paint, labeler);
     case LineShape line:
@@ -142,6 +174,13 @@ Path shapePath(Shape shape, ToScreen toScreen, double scale) {
         path.lineTo(pts[i].dx, pts[i].dy);
       }
       if (poly.closed) path.close();
+    case FreehandShape free:
+      final pts = [for (final p in free.points) toScreen(p)];
+      path.moveTo(pts.first.dx, pts.first.dy);
+      if (pts.length == 1) path.lineTo(pts.first.dx + 0.01, pts.first.dy);
+      for (var i = 1; i < pts.length; i++) {
+        path.lineTo(pts[i].dx, pts[i].dy);
+      }
     case DimensionShape dim:
       for (final seg in dim.geometry.lines) {
         final a = toScreen(seg.$1);
