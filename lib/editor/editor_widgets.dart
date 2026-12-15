@@ -565,6 +565,7 @@ class _RulersButton extends StatelessWidget {
 
 
 /// Menu "Arquivo": salvar, salvar como, exportar e salvamento automático.
+/// Em telas largas aparece com texto; nas estreitas, só o ícone.
 class _FileMenu extends StatelessWidget {
   const _FileMenu({required this.files, this.onExport});
 
@@ -575,11 +576,30 @@ class _FileMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final SettingsController settings = AppScope.of(context).settings;
+    final wide = MediaQuery.sizeOf(context).width >= 700;
+    final m = UiMetrics.of(context);
+
+    PopupMenuItem<String> item(String value, SkIcon icon, String label, [String? hint]) =>
+        PopupMenuItem(
+          value: value,
+          child: Row(
+            children: [
+              SkIconView(icon, size: 18),
+              const SizedBox(width: 10),
+              Expanded(child: Text(label)),
+              if (hint != null && wide)
+                Padding(
+                  padding: const EdgeInsets.only(left: 16),
+                  child: Text(hint, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                ),
+            ],
+          ),
+        );
+
     return ListenableBuilder(
       listenable: Listenable.merge([files, settings]),
       builder: (context, _) => PopupMenuButton<String>(
         tooltip: l.menuFile,
-        icon: const SkIconView(SkIcon.save),
         onSelected: (v) {
           switch (v) {
             case 'save':
@@ -593,9 +613,9 @@ class _FileMenu extends StatelessWidget {
           }
         },
         itemBuilder: (_) => [
-          PopupMenuItem(value: 'save', child: Text(l.save)),
-          PopupMenuItem(value: 'saveAs', child: Text(l.saveAs)),
-          PopupMenuItem(value: 'export', child: Text(l.exportMenu)),
+          item('save', SkIcon.save, l.save, 'Ctrl+S'),
+          item('saveAs', SkIcon.saveas, l.saveAs, 'Ctrl+Shift+S'),
+          item('export', SkIcon.exportFile, l.exportMenu, 'Ctrl+E'),
           const PopupMenuDivider(),
           CheckedPopupMenuItem(
             value: 'autosave',
@@ -603,6 +623,20 @@ class _FileMenu extends StatelessWidget {
             child: Text(l.fileAutosave),
           ),
         ],
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: wide ? 10 : 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SkIconView(SkIcon.save, size: m.barIcon),
+              if (wide) ...[
+                const SizedBox(width: 6),
+                Text(l.menuFile, style: const TextStyle(fontSize: 13)),
+                const Icon(Icons.arrow_drop_down, size: 18),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
