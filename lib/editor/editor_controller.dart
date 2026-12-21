@@ -631,13 +631,23 @@ class EditorController extends ChangeNotifier {
   }
 
   /// Objeto visível sob [world], do mais recente para o mais antigo.
+  ///
+  /// A cota é um objeto independente, mas as linhas de chamada dela encostam
+  /// no objeto medido. Por isso, onde uma cota e outro objeto se sobrepõem,
+  /// vence o outro objeto; a cota só ganha quando o clique cai no texto dela
+  /// ou num trecho onde não há mais nada.
   Shape? hitAt(Vec2 world) {
     final tolerance = 8 / scale;
     final list = document.visibleShapes.toList();
+    DimensionShape? dim;
     for (var i = list.length - 1; i >= 0; i--) {
-      if (list[i].hitTest(world, tolerance)) return list[i];
+      final shape = list[i];
+      if (!shape.hitTest(world, tolerance)) continue;
+      if (shape is! DimensionShape) return shape;
+      if (world.distanceTo(shape.geometry.textAt) <= tolerance * 3) return shape;
+      dim ??= shape;
     }
-    return null;
+    return dim;
   }
 
   /// Índice da alça do objeto selecionado sob [world], ou null. As alças só

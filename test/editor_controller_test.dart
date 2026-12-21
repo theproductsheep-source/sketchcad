@@ -130,6 +130,54 @@ void main() {
       expect(c.hitAt(const Vec2(500, 500)), isNull);
     });
 
+    test('hitAt prefere a linha à cota que encosta nela', () {
+      final c = makeController();
+      c.document.shapes = const [
+        LineShape(id: 'l', layer: 0, a: Vec2(0, 0), b: Vec2(0, 2000)),
+        DimensionShape(
+          id: 'd',
+          layer: 0,
+          dimKind: DimKind.vertical,
+          p1: Vec2(0, 0),
+          p2: Vec2(0, 2000),
+          place: Vec2(-800, 1000),
+        ),
+      ];
+      // Na extremidade da linha, onde começa a linha de chamada da cota.
+      expect(c.hitAt(const Vec2(0, 0))?.id, 'l');
+      expect(c.hitAt(const Vec2(0, 2000))?.id, 'l');
+      // Só a cota: linha de chamada longe da linha medida e o texto.
+      expect(c.hitAt(const Vec2(-400, 0))?.id, 'd');
+      expect(c.hitAt(const Vec2(-800, 1000))?.id, 'd');
+    });
+
+    test('arrastar a extremidade da linha não mexe na cota', () {
+      final c = makeController();
+      const dim = DimensionShape(
+        id: 'd',
+        layer: 0,
+        dimKind: DimKind.vertical,
+        p1: Vec2(0, 0),
+        p2: Vec2(0, 2000),
+        place: Vec2(-800, 1000),
+      );
+      c.document.shapes = const [
+        LineShape(id: 'l', layer: 0, a: Vec2(0, 0), b: Vec2(0, 2000)),
+        dim,
+      ];
+      c.snapGrid = false;
+      c.select(c.hitAt(const Vec2(0, 2000))!.id);
+      final handle = c.handleAt(const Vec2(0, 2000))!;
+      c.beginHandleDrag(handle);
+      c.dragHandle(const Vec2(0, 3000));
+      c.endMove();
+      expect((c.shapeById('l') as LineShape).b, const Vec2(0, 3000));
+      final d = c.shapeById('d') as DimensionShape;
+      expect(d.p1, dim.p1);
+      expect(d.p2, dim.p2);
+      expect(d.place, dim.place);
+    });
+
     test('ocultar a camada remove a seleção', () {
       final c = makeController();
       c.document.shapes = const [
