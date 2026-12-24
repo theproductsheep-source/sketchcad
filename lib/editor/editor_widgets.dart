@@ -12,7 +12,8 @@ import 'editor_controller.dart';
 import '../ui/sk_icons.dart';
 import '../ui/adaptive.dart';
 
-/// Barra superior do editor: voltar, nome, desfazer/refazer, painel e ajustes.
+/// Barra superior do editor: voltar, nome, desfazer/refazer, excluir, painel e
+/// ajustes. No celular, os ajustes ficam no menu Arquivo.
 class EditorTopBar extends StatelessWidget {
   const EditorTopBar({
     super.key,
@@ -36,6 +37,7 @@ class EditorTopBar extends StatelessWidget {
     final l = AppLocalizations.of(context)!;
     final c = CadColors.of(context);
     final m = UiMetrics.of(context);
+    final settingsInMenu = showPanelButton && files != null;
     return IconButtonTheme(
       data: IconButtonThemeData(style: IconButton.styleFrom(iconSize: m.barIcon)),
       child: Container(
@@ -80,7 +82,7 @@ class EditorTopBar extends StatelessWidget {
               ),
             ),
             if (files case final files?)
-              _FileMenu(files: files, onExport: onExport),
+              _FileMenu(files: files, onExport: onExport, showSettings: settingsInMenu),
             IconButton(
               tooltip: l.commandBarTooltip,
               icon: const SkIconView(SkIcon.command),
@@ -96,17 +98,23 @@ class EditorTopBar extends StatelessWidget {
               icon: const SkIconView(SkIcon.redo),
               onPressed: controller.canRedo ? controller.redo : null,
             ),
+            IconButton(
+              tooltip: l.deleteSelection,
+              icon: const SkIconView(SkIcon.delete),
+              onPressed: controller.selectedShapes.isEmpty ? null : controller.deleteSelected,
+            ),
             if (showPanelButton)
               IconButton(
                 tooltip: l.panel,
                 icon: const Icon(Icons.view_sidebar_outlined),
                 onPressed: onPanel,
               ),
-            IconButton(
-              tooltip: l.settings,
-              icon: const SkIconView(SkIcon.settings),
-              onPressed: () => showSettingsDialog(context),
-            ),
+            if (!settingsInMenu)
+              IconButton(
+                tooltip: l.settings,
+                icon: const SkIconView(SkIcon.settings),
+                onPressed: () => showSettingsDialog(context),
+              ),
           ],
         ),
       ),
@@ -565,12 +573,14 @@ class _RulersButton extends StatelessWidget {
 
 
 /// Menu "Arquivo": salvar, salvar como, exportar e salvamento automático.
-/// Em telas largas aparece com texto; nas estreitas, só o ícone.
+/// Em telas largas aparece com texto; nas estreitas, só o ícone. Com
+/// [showSettings], também abre as configurações.
 class _FileMenu extends StatelessWidget {
-  const _FileMenu({required this.files, this.onExport});
+  const _FileMenu({required this.files, this.onExport, this.showSettings = false});
 
   final DocumentFiles files;
   final VoidCallback? onExport;
+  final bool showSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -610,6 +620,8 @@ class _FileMenu extends StatelessWidget {
               onExport?.call();
             case 'autosave':
               settings.setAutosave(!settings.autosave);
+            case 'settings':
+              showSettingsDialog(context);
           }
         },
         itemBuilder: (_) => [
@@ -622,6 +634,10 @@ class _FileMenu extends StatelessWidget {
             checked: settings.autosave,
             child: Text(l.fileAutosave),
           ),
+          if (showSettings) ...[
+            const PopupMenuDivider(),
+            item('settings', SkIcon.settings, l.settings),
+          ],
         ],
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: wide ? 10 : 12, vertical: 8),
