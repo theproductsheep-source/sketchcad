@@ -3,11 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sketchcad/app.dart';
 import 'package:sketchcad/core/document.dart';
+import 'package:sketchcad/core/geometry.dart';
 import 'package:sketchcad/core/library.dart';
 import 'package:sketchcad/core/settings.dart';
 import 'package:sketchcad/core/units.dart';
 import 'package:sketchcad/editor/cad_canvas.dart';
+import 'package:sketchcad/editor/command_bar.dart';
 import 'package:sketchcad/editor/editor_controller.dart';
+import 'package:sketchcad/editor/ribbon.dart';
 
 import 'app_fonts.dart';
 
@@ -113,6 +116,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.tool, Tool.circle);
   }, variant: desktop);
+
+  testWidgets('computador: as opções da ferramenta ficam na faixa', (tester) async {
+    await openHome(tester, const Size(1440, 900));
+    final controller = await openPlan(tester);
+    final ribbon = find.byType(Ribbon);
+    final canvas = find.byType(CanvasOverlays);
+    Finder inside(Finder area, Finder what) => find.descendant(of: area, matching: what);
+
+    controller.setTool(Tool.dim);
+    await tester.pumpAndSettle();
+    await tester.tap(inside(ribbon, find.byTooltip('Raio')));
+    await tester.pumpAndSettle();
+    expect(controller.dimKind, DimKind.radius);
+    expect(inside(canvas, find.byType(Text)), findsNothing);
+
+    controller.setTool(Tool.offset);
+    await tester.pumpAndSettle();
+    await tester.enterText(inside(ribbon, find.byType(TextField)), '250');
+    expect(controller.offsetDistanceMm, 250);
+
+    controller.setTool(Tool.polyline);
+    await tester.pumpAndSettle();
+    expect(inside(ribbon, find.text('Concluir')), findsOneWidget);
+    expect(inside(find.byType(CommandLine), find.text('Clique no ponto inicial:')), findsOneWidget);
+  }, variant: desktop);
+
+  for (final size in const [Size(1280, 800), Size(800, 1280)]) {
+    testWidgets('tablet $size: as opções da ferramenta aparecem na faixa', (tester) async {
+      await openHome(tester, size);
+      final controller = await openPlan(tester);
+      controller.setTool(Tool.polyline);
+      await tester.pumpAndSettle();
+      final button = find.text('Fechar').hitTestable();
+      expect(find.descendant(of: find.byType(Ribbon), matching: button), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(CanvasOverlays), matching: find.byType(FilledButton)),
+        findsNothing,
+      );
+      expect(find.text('Clique no ponto inicial'), findsOneWidget);
+    });
+  }
 
   testWidgets('novo desenho usa o nome digitado', (tester) async {
     await openHome(tester, const Size(1280, 800));

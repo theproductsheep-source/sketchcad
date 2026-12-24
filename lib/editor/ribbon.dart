@@ -1,21 +1,37 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../core/theme.dart';
 import '../l10n/app_localizations.dart';
 import '../ui/adaptive.dart';
 import '../ui/controls.dart';
+import '../ui/labels.dart';
 import '../ui/sk_icons.dart';
 import 'layers.dart';
 import 'properties.dart';
 import 'tool_actions.dart';
+import 'tool_options.dart';
 import 'top_bar.dart';
 
-/// Faixa de ferramentas: os grupos da aba aberta e, sempre à direita, a
-/// camada e (no computador) o estilo.
-class Ribbon extends StatelessWidget {
+/// Faixa de ferramentas: os grupos da aba aberta, as opções da ferramenta
+/// ativa e, sempre à direita, a camada e (no computador) o estilo. Enquanto a
+/// ferramenta tem opções, elas usam o espaço do estilo, que continua no painel
+/// de propriedades.
+class Ribbon extends StatefulWidget {
   const Ribbon({super.key, required this.actions});
 
   final EditorActions actions;
+
+  @override
+  State<Ribbon> createState() => _RibbonState();
+}
+
+class _RibbonState extends State<Ribbon> {
+  final GlobalKey _optionsKey = GlobalKey();
+
+  EditorActions get actions => widget.actions;
 
   @override
   Widget build(BuildContext context) {
@@ -38,12 +54,14 @@ class Ribbon extends StatelessWidget {
           final measures = !touch && tab == EditorTab.object && shape != null
               ? geometryFields(context, controller, shape).where((f) => f.main).toList()
               : const <GeometryField>[];
+          final options = ribbonToolOptions(context, controller, tab);
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+                child: _RevealingScroll(
+                  revealKey: options.isEmpty ? null : _optionsKey,
+                  revealFor: controller.tool,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -60,6 +78,13 @@ class Ribbon extends StatelessWidget {
                             for (final field in measures) SizedBox(width: 128, child: field.child),
                           ],
                         ),
+                      if (options.isNotEmpty)
+                        _RibbonGroup(
+                          key: _optionsKey,
+                          label: toolLabel(l, controller.tool),
+                          gap: 8,
+                          children: options,
+                        ),
                     ],
                   ),
                 ),
@@ -69,7 +94,7 @@ class Ribbon extends StatelessWidget {
                 dividerLeft: true,
                 children: [SizedBox(width: 160, child: LayerSelect(controller: controller))],
               ),
-              if (!touch)
+              if (!touch && options.isEmpty)
                 _RibbonGroup(
                   label: l.style,
                   dividerLeft: true,
@@ -91,8 +116,70 @@ class Ribbon extends StatelessWidget {
   }
 }
 
+/// Rolagem horizontal que traz para a vista o grupo [revealKey] sempre que
+/// [revealFor] muda, e volta ao começo quando ele some.
+class _RevealingScroll extends StatefulWidget {
+  const _RevealingScroll({
+    required this.revealKey,
+    required this.revealFor,
+    required this.child,
+  });
+
+  final GlobalKey? revealKey;
+  final Object revealFor;
+  final Widget child;
+
+  @override
+  State<_RevealingScroll> createState() => _RevealingScrollState();
+}
+
+class _RevealingScrollState extends State<_RevealingScroll> {
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(_RevealingScroll old) {
+    super.didUpdateWidget(old);
+    if (old.revealFor != widget.revealFor || old.revealKey != widget.revealKey) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+    }
+  }
+
+  void _reveal() {
+    if (!mounted || !_scroll.hasClients) return;
+    var target = 0.0;
+    final group = widget.revealKey?.currentContext?.findRenderObject();
+    if (group != null) {
+      final viewport = RenderAbstractViewport.of(group);
+      // Até o fim do grupo aparecer, sem esconder o começo dele.
+      target = math.min(
+        viewport.getOffsetToReveal(group, 1).offset,
+        viewport.getOffsetToReveal(group, 0).offset,
+      );
+    }
+    _scroll.animateTo(
+      target.clamp(0, _scroll.position.maxScrollExtent).toDouble(),
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    );
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        controller: _scroll,
+        scrollDirection: Axis.horizontal,
+        child: widget.child,
+      );
+}
+
 class _RibbonGroup extends StatelessWidget {
   const _RibbonGroup({
+    super.key,
     required this.label,
     required this.children,
     this.dividerLeft = false,

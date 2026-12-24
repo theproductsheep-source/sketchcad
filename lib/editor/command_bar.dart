@@ -1,23 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart' show NumberFormat;
 
 import '../app.dart';
 import '../core/commands.dart';
-import '../core/geometry.dart';
-import '../core/perspective.dart';
 import '../core/theme.dart';
-import '../core/units.dart';
 import '../l10n/app_localizations.dart';
 import '../ui/adaptive.dart';
 import '../ui/controls.dart';
 import '../ui/labels.dart';
 import '../ui/sk_icons.dart';
 import 'editor_controller.dart';
+import 'tool_options.dart';
 
 final List<String> _commandHistory = [];
 
-/// Camadas flutuantes sobre o canvas: as opções da ferramenta (em cima) e, no
+/// Camadas flutuantes sobre o canvas: a dica da ferramenta (em cima) e, no
 /// toque, a barra de comandos (embaixo). Só ocupam o espaço dos próprios
 /// widgets.
 class CanvasOverlays extends StatelessWidget {
@@ -41,7 +38,7 @@ class CanvasOverlays extends StatelessWidget {
         );
     return Stack(
       children: [
-        slot(Alignment.topCenter, ToolOptionsBar(controller: controller)),
+        slot(Alignment.topCenter, ToolHintCard(controller: controller)),
         if (formFactor(context).touch)
           slot(
             Alignment.bottomCenter,
@@ -52,303 +49,6 @@ class CanvasOverlays extends StatelessWidget {
                   : const SizedBox.shrink(),
             ),
           ),
-      ],
-    );
-  }
-}
-
-/// O que fazer agora com a ferramenta ativa, os avisos e as opções dela (modo
-/// do arco, concluir polilinha, distância do offset, tipo de cota…).
-class ToolOptionsBar extends StatelessWidget {
-  const ToolOptionsBar({super.key, required this.controller});
-
-  final EditorController controller;
-
-  Widget _toggle(String label, bool selected, VoidCallback onTap) =>
-      SkToggle(label: label, selected: selected, outlined: true, onTap: onTap);
-
-  List<Widget> _controls(AppLocalizations l) {
-    final c = controller;
-    switch (c.tool) {
-      case Tool.arc:
-        return [
-          _toggle(l.arcMode3pt, !c.arcByCenter, () => c.setArcByCenter(false)),
-          _toggle(l.arcModeCenter, c.arcByCenter, () => c.setArcByCenter(true)),
-        ];
-      case Tool.polyline:
-        return [
-          FilledButton(
-            onPressed: c.canFinishPolyline ? c.finishPolyline : null,
-            child: Text(l.polyFinish),
-          ),
-          OutlinedButton(
-            onPressed: c.canClosePolyline ? () => c.finishPolyline(closed: true) : null,
-            child: Text(l.polyClose),
-          ),
-        ];
-      case Tool.brush:
-        final smoothing = [
-          l.brushSmoothNone,
-          l.brushSmoothLow,
-          l.brushSmoothMid,
-          l.brushSmoothHigh,
-        ];
-        return [
-          _LabeledSlider(
-            label: l.brushThickness,
-            value: c.brushWidthPx,
-            min: 0.5,
-            max: 12,
-            text: NumberFormat('0.0', l.localeName).format(c.brushWidthPx),
-            onChanged: c.setBrushWidth,
-          ),
-          Text(l.brushSmoothing),
-          for (final (i, label) in smoothing.indexed)
-            _toggle(label, c.brushSmoothing == i, () => c.setBrushSmoothing(i)),
-          _toggle(l.brushPressure, c.brushPressure, c.toggleBrushPressure),
-        ];
-      case Tool.perspective:
-        final grid = c.perspective;
-        if (grid == null) return const [];
-        final two = grid.isTwoPoint;
-        void update(PerspectiveGrid next) => c.updatePerspective(next);
-        return [
-          _toggle(l.perspMode1, !two, () => c.setPerspectiveMode(PerspectiveMode.onePoint)),
-          _toggle(l.perspMode2, two, () => c.setPerspectiveMode(PerspectiveMode.twoPoint)),
-          _LabeledSlider(
-            label: l.perspDensity,
-            value: grid.density.toDouble(),
-            min: PerspectiveGrid.minDensity.toDouble(),
-            max: PerspectiveGrid.maxDensity.toDouble(),
-            divisions: PerspectiveGrid.maxDensity - PerspectiveGrid.minDensity,
-            text: '${grid.density}',
-            onChanged: (v) => update(grid.copyWith(density: v.round())),
-          ),
-          _toggle(two ? l.perspLeft : l.perspFront, grid.showLeft,
-              () => update(grid.copyWith(showLeft: !grid.showLeft))),
-          _toggle(two ? l.perspRight : l.perspDepth, grid.showRight,
-              () => update(grid.copyWith(showRight: !grid.showRight))),
-          _toggle(two ? l.perspFloor : l.perspRings, grid.showFloor,
-              () => update(grid.copyWith(showFloor: !grid.showFloor))),
-          _toggle(l.perspHorizon, grid.showHorizon,
-              () => update(grid.copyWith(showHorizon: !grid.showHorizon))),
-          _toggle(l.perspSnap, c.snapPerspective, c.toggleSnapPerspective),
-          _toggle(l.perspLock, grid.lockDirections,
-              () => update(grid.copyWith(lockDirections: !grid.lockDirections))),
-          OutlinedButton(onPressed: c.hidePerspective, child: Text(l.perspHide)),
-        ];
-      case Tool.offset:
-        return [_DistanceField(controller: c)];
-      case Tool.dim:
-        return [
-          for (final kind in DimKind.values)
-            _toggle(dimKindLabel(l, kind), c.dimKind == kind, () => c.setDimKind(kind)),
-        ];
-      case Tool.select || Tool.line || Tool.rect || Tool.circle || Tool.pan:
-        return const [];
-    }
-  }
-
-  String? _hint(AppLocalizations l) => switch (controller.tool) {
-        Tool.brush => l.brushHint,
-        Tool.perspective => l.perspHint,
-        final tool when tool.isClickTool => hintText(l, controller.hint),
-        _ => null,
-      };
-
-  String? _warning(AppLocalizations l) {
-    final notice = controller.notice;
-    // O comando desconhecido aparece na própria linha de comando.
-    if (notice != null && notice != Notice.unknownCommand) {
-      return noticeText(l, notice, controller.noticeArg);
-    }
-    final error = controller.offsetError;
-    if (controller.tool == Tool.offset && controller.pickedShape != null && error != null) {
-      return offsetErrorText(l, error);
-    }
-    return null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
-    final phone = formFactor(context).isPhone;
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        final hint = _hint(l);
-        final warning = _warning(l);
-        final controls = _controls(l);
-        if (hint == null && warning == null) return const SizedBox.shrink();
-        final error = Theme.of(context).colorScheme.error;
-
-        return SkCard(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (hint != null) Text(hint, style: SkText.strong),
-              if (warning != null)
-                Padding(
-                  padding: EdgeInsets.only(top: hint == null ? 0 : 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SkIconView(SkIcon.warning, size: 16, color: error),
-                      const SizedBox(width: 4),
-                      Flexible(child: Text(warning, style: SkText.body.copyWith(color: error))),
-                    ],
-                  ),
-                ),
-              if (controls.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  // No celular, uma linha só que rola, para não tapar o desenho.
-                  child: phone
-                      ? SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final (i, child) in controls.indexed) ...[
-                                if (i > 0) const SizedBox(width: 8),
-                                child,
-                              ],
-                            ],
-                          ),
-                        )
-                      : Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: controls,
-                        ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Controle deslizante com rótulo e valor.
-class _LabeledSlider extends StatelessWidget {
-  const _LabeledSlider({
-    required this.label,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.text,
-    required this.onChanged,
-    this.divisions,
-  });
-
-  final String label;
-  final double value;
-  final double min;
-  final double max;
-  final int? divisions;
-  final String text;
-  final ValueChanged<double> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label),
-        SizedBox(
-          width: 130,
-          height: UiMetrics.of(context).control,
-          child: Slider(
-            value: value.clamp(min, max).toDouble(),
-            min: min,
-            max: max,
-            divisions: divisions,
-            onChanged: onChanged,
-          ),
-        ),
-        SizedBox(width: 28, child: Text(text)),
-      ],
-    );
-  }
-}
-
-/// Campo da distância do offset, na unidade do desenho.
-class _DistanceField extends StatefulWidget {
-  const _DistanceField({required this.controller});
-
-  final EditorController controller;
-
-  @override
-  State<_DistanceField> createState() => _DistanceFieldState();
-}
-
-class _DistanceFieldState extends State<_DistanceField> {
-  final TextEditingController _text = TextEditingController();
-  final FocusNode _focus = FocusNode();
-  bool _initialized = false;
-
-  EditorController get _c => widget.controller;
-
-  String get _locale => Localizations.localeOf(context).toLanguageTag();
-
-  String _format() =>
-      LengthUnit.trimZeros(_c.document.unit.formatPlain(_c.offsetDistanceMm, _locale));
-
-  void _sync() {
-    if (!mounted || _focus.hasFocus) return;
-    final text = _format();
-    if (_text.text != text) _text.text = text;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addListener(_sync);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_initialized) {
-      _initialized = true;
-      _text.text = _format();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.removeListener(_sync);
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
-    final unit = _c.document.unit;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(l.offsetDistance),
-        const SizedBox(width: 8),
-        SizedBox(
-          width: 120,
-          child: TextField(
-            controller: _text,
-            focusNode: _focus,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(suffixText: unit.symbol),
-            onChanged: (value) {
-              final mm = unit.parse(value, _locale);
-              if (mm != null && mm > 0) _c.setOffsetDistance(mm);
-            },
-            onSubmitted: (_) => _focus.unfocus(),
-            onTapOutside: (_) => _focus.unfocus(),
-          ),
-        ),
       ],
     );
   }
@@ -543,15 +243,28 @@ class _CommandLineState extends State<CommandLine> {
     );
   }
 
+  /// O campo; no computador, com a instrução da ferramenta ativa na frente.
   Widget _field(BuildContext context) {
     final c = CadColors.of(context);
     final l = AppLocalizations.of(context)!;
+    final hint = widget.floating ? null : toolHint(l, _c);
     return Focus(
       onKeyEvent: _onKey,
       child: Row(
         children: [
           Text('>', style: SkText.strong.copyWith(color: c.accent)),
           const SizedBox(width: 8),
+          if (hint != null) ...[
+            Flexible(
+              child: Text(
+                '$hint:',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SkText.strong,
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
           Expanded(
             child: TextField(
               controller: _text,
@@ -562,7 +275,7 @@ class _CommandLineState extends State<CommandLine> {
               textInputAction: TextInputAction.go,
               style: SkText.body,
               decoration: bareDecoration(
-                hint: l.commandBarPlaceholder,
+                hint: hint == null ? l.commandBarPlaceholder : null,
                 hintStyle: SkText.body.copyWith(color: c.muted),
               ),
               onChanged: (_) {
@@ -640,7 +353,10 @@ class _CommandLineState extends State<CommandLine> {
             color: c.panel,
             border: Border(top: BorderSide(color: c.line)),
           ),
-          child: _field(context),
+          child: ListenableBuilder(
+            listenable: _c,
+            builder: (context, _) => _field(context),
+          ),
         ),
       ),
     );

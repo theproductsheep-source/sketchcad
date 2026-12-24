@@ -92,7 +92,8 @@ lib/
     ribbon.dart           faixa de ferramentas; tool_actions.dart diz o que há em cada aba
     left_panel.dart       camadas e desenhos (computador); layers.dart é a lista de camadas
     properties.dart       propriedades editáveis e estilo (cor, espessura, traço)
-    command_bar.dart      linha de comando e dica/controles da ferramenta ativa
+    command_bar.dart      linha de comando, com a instrução da ferramenta ativa
+    tool_options.dart     opções da ferramenta: na faixa ou, no celular, num cartão sobre o desenho
     status_bar.dart       grade, snap, ortogonal, unidade e zoom; snap_options.dart é a captura
     document_files.dart   salvar, salvar como, exportar e salvamento automático
     png_export.dart       desenho do PNG (dart:ui)
@@ -146,7 +147,7 @@ página **Comandos** da tela inicial (também em `?` na barra).
 - **Polilinha (P):** cada clique é um vértice; Enter ou duplo clique conclui, **C** fecha,
   Backspace volta um vértice. Com ela selecionada, arraste os pontos médios para criar vértices e
   use Delete para apagar o vértice escolhido.
-- **Offset (O):** informe a distância (`offset 20` ou o campo da barra de dicas), clique no objeto e
+- **Offset (O):** informe a distância (`offset 20` ou o campo na faixa de ferramentas), clique no objeto e
   no lado desejado. Vale para linha, retângulo, círculo, arco e polilinha (cantos em esquadro).
   Casos que se cruzariam sozinhos mostram um aviso na primeira versão.
 - **Cotas (D):** alinhada, horizontal, vertical, raio, diâmetro e angular. Cada cota é um objeto
