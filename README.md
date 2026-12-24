@@ -12,6 +12,8 @@ App de prototipação e desenho técnico rápido, em Flutter, para **Windows, Li
 > **macOS não faz parte das plataformas no momento.**
 
 Documento de produto: [docs/PRD.md](docs/PRD.md).
+Design da interface: [Figma](https://www.figma.com/design/vMDfm4ZkYZf558BgySUAtp/SketchCAD).
+O novo design entra no app em cinco etapas, descritas no PRD.
 
 ## Requisitos
 
@@ -116,6 +118,7 @@ test/                     unidades, geometria, comandos, ferramentas, editor, bi
 | Desenhar | um dedo ou caneta | arrastar com o mouse |
 | Selecionar | toque | clique; Shift/Ctrl + clique soma ou tira |
 | Seleção por caixa | arrastar numa área vazia | idem: da esquerda para a direita pega o que está inteiro dentro; da direita para a esquerda pega também o que toca |
+| Excluir a seleção | lixeira na barra do topo | Delete, Backspace ou a lixeira na barra do topo |
 | Editar pontos | arrastar as alças do objeto selecionado | idem; a alça redonda no meio da linha cria um vértice novo |
 | Mover a vista | dois dedos, ou ferramenta Mover | ferramenta Mover (H) ou botão do meio do mouse |
 | Zoom | pinça | roda do mouse |
@@ -141,17 +144,17 @@ página **Comandos** da tela inicial (também em `?` na barra).
   próprio e, por enquanto, **não acompanha** o objeto medido se ele for movido.
 
 Os atalhos de teclado são configuráveis: **Atalhos de teclado**, na tela inicial ou nas
-configurações. Cada ação aceita vários atalhos, com aviso de conflito e botão para restaurar o padrão.
+configurações (no celular, as configurações do editor ficam no menu Arquivo). Cada ação aceita vários atalhos, com aviso de conflito e botão para restaurar o padrão.
 
 ## O que ainda não existe
 
-1. **Abrir arquivo do dispositivo** e importar/exportar **DXF, SVG, PDF** (o botão mostra um aviso).
-2. **Salvar em arquivos `.skcad` no disco.** Hoje os desenhos ficam em `shared_preferences`
-   (`library.dart`), o que serve para testar, mas não para desenhos grandes.
-3. Ferramenta de **texto** e cotas associadas ao objeto medido.
-4. **Restrições**, blocos reutilizáveis, múltiplas folhas.
-5. Ajuste fino de **desempenho** para milhares de objetos (estrutura espacial).
-6. Layout do **tablet** na vertical (hoje usa o layout de desktop).
+1. **Exportar PDF** (DXF, SVG e PNG já funcionam).
+2. **Modificar:** copiar e colar, mover com ponto base, girar, espelhar e escalar (lote 4).
+3. **Precisão:** medida digitada ao desenhar, rastreamento polar e snaps novos (lote 5).
+4. **Aparar, estender, concordância, chanfro** e blocos reutilizáveis (lote 6).
+5. Ferramenta de **texto** e cotas associadas ao objeto medido.
+6. **Restrições** e múltiplas folhas.
+7. Ajuste fino de **desempenho** para milhares de objetos (estrutura espacial).
 
 ## Arquivos, exportação e limites
 
