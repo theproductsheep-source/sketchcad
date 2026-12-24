@@ -76,7 +76,7 @@ O SketchCAD não tenta ser um CAD completo; estes itens ficam de fora da v1 e de
 
 ## Roadmap priorizado
 
-O lote 2 torna o app usável de verdade (salvar, abrir e trocar arquivos); o lote 3 acrescenta o pincel e a grade de perspectiva. Os lotes 4, 5 e 6 (modificar, precisão, aparar e concordar) vêm da comparação com as ferramentas 2D essenciais do AutoCAD e são os próximos. O restante segue por prioridade, ajustável conforme o uso real.
+O lote 2 torna o app usável de verdade (salvar, abrir e trocar arquivos); o lote 3 acrescenta o pincel e a grade de perspectiva. Os lotes 4, 5 e 6 (modificar, precisão, aparar e concordar) vêm da comparação com as ferramentas 2D essenciais do AutoCAD e são os próximos; o lote 6 também recebe os blocos reutilizáveis (item 16). O restante segue por prioridade, ajustável conforme o uso real.
 
 | # | Lote | Entrega | Por que agora | Critério de pronto |
 | --- | --- | --- | --- | --- |
@@ -90,11 +90,12 @@ O lote 2 torna o app usável de verdade (salvar, abrir e trocar arquivos); o lot
 | 8 | Depois | Cotas associadas ao objeto | Hoje a cota não acompanha o objeto movido | Mover ou editar um objeto atualiza as cotas ligadas a ele |
 | 9 | Depois | Desempenho com muitos objetos | Evitar travar em desenhos reais | Fluidez com 5.000 objetos, definida por teste de desempenho |
 | 10 | Depois | Layout de tablet na vertical | Hoje usa o layout de desktop | Painéis e barras utilizáveis em tablet em retrato |
-| 11 | Depois | Blocos reutilizáveis e múltiplas folhas | Reuso de peças e desenhos maiores | Criar, inserir e editar um bloco; alternar entre folhas |
+| 11 | Depois | Múltiplas folhas | Desenhos maiores | Alternar entre folhas |
 | 12 | Quando houver material | Ícones definitivos | O conjunto atual é provisório | Trocar os SVGs de `assets/icons` pelos definitivos, sem mexer no código |
 | 13 | 4 | Modificar: copiar e colar, mover com ponto base, girar, espelhar, escalar | Hoje só dá para arrastar e fazer offset; são os comandos mais usados de quem vem do AutoCAD | Selecionar, clicar no ponto base e no segundo ponto ou digitar o valor (`rotate 45`, `scale 2`), com prévia; opção de manter o original (cópia); Ctrl+C, Ctrl+V e Ctrl+D; vale para todos os tipos de objeto, e o retângulo ganha ângulo próprio para poder girar sem virar polilinha |
 | 14 | 5 | Precisão: entrada numérica ao desenhar, rastreamento polar e snaps novos | O princípio 3 pede entrada numérica, e hoje a medida só é ajustada depois no painel | Campo junto ao cursor aceita `3000`, `3000<30`, `@500,200` e `x,y`; rastreamento polar com ângulos configuráveis (15°, 30°, 45°); snaps de perpendicular, tangente, quadrante e mais próximo |
 | 15 | 6 | Aparar, estender, concordância e chanfro | Base do desenho de planta depois de linha e offset | Aparar e estender clicando no trecho, para linha, arco, círculo e polilinha; concordância com raio e chanfro entre duas linhas, depois entre linha e arco |
+| 16 | 6 | Blocos reutilizáveis e, depois, porta e janela prontas (alcance a confirmar) | Reuso de peças; uma porta com largura ajustável acelera a planta simples; depende do girar, espelhar e escalar do lote 4 | A confirmar com o alcance. Proposta: criar, inserir e editar um bloco, com as cópias acompanhando o original; porta e janela com largura ajustável; sem editor de famílias |
 
 ## Requisitos não funcionais
 
