@@ -4,15 +4,17 @@ import '../app.dart';
 import '../core/commands.dart';
 import '../core/theme.dart';
 import '../l10n/app_localizations.dart';
+import 'controls.dart';
 import 'labels.dart';
+import 'sk_icons.dart';
 
-/// Abre a página de comandos.
+/// Abre a janela de comandos.
 Future<void> showCommandsPage(BuildContext context) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CommandsPage()));
+    showDialog<void>(context: context, builder: (_) => const CommandsPage());
 
-/// Explica como usar a barra de comandos e lista cada comando: nome,
-/// abreviação, o que faz, exemplo e atalho de teclado. Lê da mesma tabela
-/// que a barra de comandos usa.
+/// Explica como usar a linha de comando e lista cada comando: nome,
+/// abreviação, o que faz, exemplo e atalho de teclado. Lê da mesma tabela que
+/// a linha de comando usa.
 class CommandsPage extends StatefulWidget {
   const CommandsPage({super.key});
 
@@ -35,80 +37,87 @@ class _CommandsPageState extends State<CommandsPage> {
     final l = AppLocalizations.of(context)!;
     final c = CadColors.of(context);
     final store = AppScope.of(context).settings.shortcuts;
+    final header = SkText.label.copyWith(color: c.muted);
 
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
         final shown = [for (final d in commandTable) if (_matches(l, d)) d];
-        return Scaffold(
-          backgroundColor: c.bg,
-          appBar: AppBar(title: Text(l.commandsTitle)),
-          body: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 860),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        return SkDialog(
+          title: l.commandsTitle,
+          width: 920,
+          scroll: false,
+          actions: [
+            FilledButton(onPressed: () => Navigator.pop(context), child: Text(l.close)),
+          ],
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final wide = box.maxWidth >= 620;
+              final howTo = [
+                if (_query.trim().isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(l.commandsHowBody, style: SkText.body.copyWith(color: c.muted)),
+                  ),
+              ];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: c.accentTint,
-                      borderRadius: BorderRadius.circular(12),
+                  TextField(
+                    decoration: searchDecoration(context, l.commandsSearchHint),
+                    onChanged: (v) => setState(() => _query = v),
+                  ),
+                  if (wide) ...[
+                    ...howTo,
+                    const SizedBox(height: 12),
+                    _Columns(
+                      name: Text(l.commandsColCommand, style: header),
+                      abbr: Text(l.commandsColAbbr, style: header),
+                      what: Text(l.commandsColWhat, style: header),
+                      example: Text(l.commandsColExample, style: header),
+                      shortcut: Text(l.commandsColShortcut, style: header),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 8),
+                    const Divider(),
+                  ],
+                  Expanded(
+                    child: ListView(
                       children: [
-                        Text(
-                          l.commandsHowTitle,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: c.accent,
+                        if (!wide) ...howTo,
+                        if (shown.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 32),
+                            child: Center(
+                              child: Text(
+                                l.commandsNone,
+                                style: SkText.body.copyWith(color: c.muted),
+                              ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(l.commandsHowBody, style: const TextStyle(fontSize: 13, height: 1.5)),
+                        for (final group in CommandGroup.values)
+                          if (shown.any((d) => d.group == group)) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(top: 16, bottom: 4),
+                              child: Text(commandGroupLabel(l, group), style: SkText.tab),
+                            ),
+                            for (final def in shown.where((d) => d.group == group))
+                              _CommandRow(
+                                def: def,
+                                wide: wide,
+                                shortcut: def.shortcut == null
+                                    ? ''
+                                    : store
+                                        .bindingsOf(def.shortcut!)
+                                        .map((k) => k.label)
+                                        .join(' / '),
+                              ),
+                          ],
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    decoration: InputDecoration(
-                      isDense: true,
-                      prefixIcon: const Icon(Icons.search, size: 20),
-                      hintText: l.commandsSearchHint,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onChanged: (v) => setState(() => _query = v),
-                  ),
-                  if (shown.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 32),
-                      child: Center(
-                        child: Text(l.commandsNone, style: TextStyle(color: c.muted)),
-                      ),
-                    ),
-                  for (final group in CommandGroup.values)
-                    if (shown.any((d) => d.group == group)) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 18, bottom: 2),
-                        child: Text(
-                          commandGroupLabel(l, group),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      for (final def in shown.where((d) => d.group == group))
-                        _CommandRow(
-                          def: def,
-                          shortcut: def.shortcut == null
-                              ? null
-                              : store.bindingsOf(def.shortcut!).map((k) => k.label).join(' / '),
-                        ),
-                    ],
                 ],
-              ),
-            ),
+              );
+            },
           ),
         );
       },
@@ -116,101 +125,99 @@ class _CommandsPageState extends State<CommandsPage> {
   }
 }
 
+/// Campo de busca com a lupa.
+InputDecoration searchDecoration(BuildContext context, String hint) => InputDecoration(
+      hintText: hint,
+      prefixIcon: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: SkIconView(SkIcon.search, size: 20, color: CadColors.of(context).stroke),
+      ),
+      prefixIconConstraints: const BoxConstraints(),
+    );
+
+class _Columns extends StatelessWidget {
+  const _Columns({
+    required this.name,
+    required this.abbr,
+    required this.what,
+    required this.example,
+    required this.shortcut,
+  });
+
+  final Widget name;
+  final Widget abbr;
+  final Widget what;
+  final Widget example;
+  final Widget shortcut;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 100, child: name),
+          SizedBox(width: 56, child: abbr),
+          Expanded(child: what),
+          const SizedBox(width: 12),
+          SizedBox(width: 110, child: example),
+          SizedBox(
+            width: 140,
+            child: Align(alignment: Alignment.topRight, child: shortcut),
+          ),
+        ],
+      );
+}
+
 class _CommandRow extends StatelessWidget {
-  const _CommandRow({required this.def, required this.shortcut});
+  const _CommandRow({required this.def, required this.shortcut, required this.wide});
 
   final CommandDef def;
-  final String? shortcut;
+  final String shortcut;
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final c = CadColors.of(context);
-    const mono = 'monospace';
-
-    final name = Text(
-      def.name,
-      style: TextStyle(
-        fontFamily: mono,
-        fontSize: 13.5,
-        fontWeight: FontWeight.w700,
-        color: c.accent,
-      ),
+    final muted = SkText.body.copyWith(color: CadColors.of(context).muted);
+    final small = SkText.label.copyWith(color: CadColors.of(context).muted);
+    final name = Text(def.name, style: SkText.strong);
+    final what = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(commandDescription(l, def.id)),
+        if (def.alt.isNotEmpty)
+          Text('${l.commandsAlsoNamed}: ${def.alt.join(', ')}', style: small),
+        if (!wide && def.example != null)
+          Text('${l.commandsColExample}: ${def.example}', style: small),
+      ],
     );
-    final abbr = def.abbr == null
-        ? null
-        : Text(def.abbr!, style: TextStyle(fontFamily: mono, fontSize: 12.5, color: c.muted));
-    final what = Text(commandDescription(l, def.id), style: const TextStyle(fontSize: 13));
-    final example = def.example == null
-        ? null
-        : Text(def.example!, style: TextStyle(fontFamily: mono, fontSize: 12, color: c.muted));
-    final key = (shortcut == null || shortcut!.isEmpty)
-        ? null
-        : Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(
-              border: Border.all(color: c.line),
-              borderRadius: BorderRadius.circular(5),
-            ),
-            child: Text(shortcut!, style: TextStyle(fontSize: 11, color: c.muted)),
-          );
-    final alsoNamed = def.alt.isEmpty
-        ? null
-        : Text(
-            '${l.commandsAlsoNamed}: ${def.alt.join(', ')}',
-            style: TextStyle(fontSize: 11, color: c.muted),
-          );
 
-    return Container(
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      decoration: BoxDecoration(
-        color: c.panel,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: c.line, width: 0.5),
-      ),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          if (box.maxWidth >= 620) {
-            return Row(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: wide
+          ? _Columns(
+              name: name,
+              abbr: Text(def.abbr ?? '—', style: muted),
+              what: what,
+              example: Text(def.example ?? '—', style: muted),
+              shortcut: Text(shortcut.isEmpty ? '—' : shortcut, style: small),
+            )
+          : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(width: 120, child: name),
-                SizedBox(width: 56, child: abbr ?? const SizedBox.shrink()),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [what, if (alsoNamed != null) alsoNamed],
-                  ),
+                Row(
+                  children: [
+                    name,
+                    const SizedBox(width: 8),
+                    Text(def.abbr ?? '', style: muted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(shortcut, style: small, textAlign: TextAlign.end),
+                    ),
+                  ],
                 ),
-                SizedBox(width: 110, child: example ?? const SizedBox.shrink()),
-                SizedBox(
-                  width: 96,
-                  child: Align(alignment: Alignment.centerRight, child: key ?? const Text('—')),
-                ),
+                what,
               ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  name,
-                  const SizedBox(width: 10),
-                  if (abbr != null) abbr,
-                  const Spacer(),
-                  if (key != null) key,
-                ],
-              ),
-              const SizedBox(height: 4),
-              what,
-              if (example != null) ...[const SizedBox(height: 2), example],
-              if (alsoNamed != null) ...[const SizedBox(height: 2), alsoNamed],
-            ],
-          );
-        },
-      ),
+            ),
     );
   }
 }

@@ -124,7 +124,7 @@ class _RulerPainter extends CustomPainter {
     final tick = Paint()
       ..color = colors.muted
       ..strokeWidth = 1;
-    final textStyle = TextStyle(fontSize: 10, color: colors.muted);
+    final textStyle = TextStyle(fontFamily: uiFont, fontSize: 10, color: colors.muted);
 
     for (var i = first; i <= last; i++) {
       final pos = origin + i * minor * pxPerUnit;

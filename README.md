@@ -13,7 +13,6 @@ App de prototipação e desenho técnico rápido, em Flutter, para **Windows, Li
 
 Documento de produto: [docs/PRD.md](docs/PRD.md).
 Design da interface: [Figma](https://www.figma.com/design/vMDfm4ZkYZf558BgySUAtp/SketchCAD).
-O novo design entra no app em cinco etapas, descritas no PRD.
 
 ## Requisitos
 
@@ -74,26 +73,34 @@ lib/
     library.dart          lista de recentes e conteúdo dos desenhos
     settings.dart         idioma, tema, unidade padrão e opções do editor (salvos no aparelho)
     shortcuts.dart        atalhos de teclado configuráveis
-    theme.dart            tema claro/escuro e cores do desenho (CadColors)
+    theme.dart            tema claro/escuro, cores do desenho (CadColors) e textos (SkText)
   l10n/                   app_pt.arb (modelo), app_en.arb, app_es.arb
   ui/                     tela inicial e partes compartilhadas
-    home_page.dart        3 layouts: desktop, celular vertical, celular horizontal
+    home_page.dart        tela inicial: painel lateral ou, no celular vertical, botões embaixo
     dialogs.dart          novo desenho, configurações, ajuda, ações de um item
-    adaptive.dart         escolhe o layout pelo tamanho/orientação da tela
+    adaptive.dart         computador, tablet ou celular, e o tamanho dos controles em cada um
+    controls.dart         botões, menus, listas, chaves e janelas do design
+    export_dialog.dart    janela de exportar
+    commands_page.dart    janela Comandos; shortcuts_page.dart é a de atalhos
   editor/                 editor de desenho
     editor_controller.dart  ferramentas, seleção, vista, snap, desfazer/refazer
     cad_canvas.dart       gestos (um dedo desenha, dois dedos navegam, roda dá zoom)
     cad_painter.dart      grade, folha, objetos, seleção, pré-visualização
-    command_bar.dart      barra de comandos (Enter) e dica/controles da ferramenta ativa
-    editor_page.dart      3 layouts do editor + atalhos de teclado
+    editor_page.dart      layouts de computador e tablet + atalhos de teclado
+    phone_layout.dart     layouts de celular, vertical e horizontal
+    top_bar.dart          barra do topo: abas, desfazer, refazer, lixeira e menu Arquivo
+    ribbon.dart           faixa de ferramentas; tool_actions.dart diz o que há em cada aba
+    left_panel.dart       camadas e desenhos (computador); layers.dart é a lista de camadas
+    properties.dart       propriedades editáveis e estilo (cor, espessura, traço)
+    command_bar.dart      linha de comando e dica/controles da ferramenta ativa
+    status_bar.dart       grade, snap, ortogonal, unidade e zoom; snap_options.dart é a captura
     document_files.dart   salvar, salvar como, exportar e salvamento automático
     png_export.dart       desenho do PNG (dart:ui)
-    editor_widgets.dart   barra superior, ferramentas, chips de snap, unidade, zoom
-    side_panel.dart       propriedades editáveis, estilo (cor, espessura, traço) e camadas
     rulers.dart           réguas horizontal e vertical na unidade do desenho
 tool/apply_icons.py       aplica o ícone em android/, windows/ e linux/ (rodar após flutter create)
 assets/icon/              ícone do app (icon.svg é o original)
-assets/icons/             ícones da interface (SVG, proposta provisória); enum em lib/ui/sk_icons.dart
+assets/icons/             ícones da interface (SVG, vindos do Figma); enum em lib/ui/sk_icons.dart
+assets/fonts/             fonte Inter (licença SIL OFL, em Inter-LICENSE.txt)
 test/                     unidades, geometria, comandos, ferramentas, editor, biblioteca e telas
 ```
 
@@ -104,7 +111,8 @@ test/                     unidades, geometria, comandos, ferramentas, editor, bi
   A unidade é uma propriedade de cada arquivo; a unidade padrão dos novos desenhos fica nas
   configurações.
 - **Orientação livre no celular.** Telas com menor lado abaixo de 600 px usam o layout de celular
-  (vertical ou horizontal conforme a orientação); a partir de 600 px, o layout de desktop.
+  (vertical ou horizontal conforme a orientação). A partir de 600 px, o Android usa o de tablet, com
+  alvos de 44 px, e o Windows e o Linux usam o de computador (o de tablet se a janela for estreita).
 - **Núcleo separado da interface.** Tudo em `lib/core/` e `editor_controller.dart` não depende de
   widgets. Se um dia for necessário um núcleo geométrico mais pesado (por exemplo em Rust),
   ele entra por trás dessas mesmas interfaces.
@@ -125,7 +133,8 @@ test/                     unidades, geometria, comandos, ferramentas, editor, bi
 
 ### Barra de comandos
 
-No editor, **Enter** abre a barra de comandos (ou o botão `>_` da barra superior). Digite um comando
+No computador, a linha de comando fica sempre visível e **Enter** leva o cursor até ela. No tablet e
+no celular, o botão `>_` a abre. Digite um comando
 e aperte Enter: `line`, `rect`, `circle`, `arc`, `polyline`, `offset 20`, `dim`, `dimr`, `grid off`,
 `unit mm`... **Tab** completa, **↑/↓** repetem comandos, **Esc** fecha. Cada comando tem
 abreviação e nomes em português e espanhol. A lista completa, com exemplos e atalhos, está na
@@ -144,7 +153,7 @@ página **Comandos** da tela inicial (também em `?` na barra).
   próprio e, por enquanto, **não acompanha** o objeto medido se ele for movido.
 
 Os atalhos de teclado são configuráveis: **Atalhos de teclado**, na tela inicial ou nas
-configurações (no celular, as configurações do editor ficam no menu Arquivo). Cada ação aceita vários atalhos, com aviso de conflito e botão para restaurar o padrão.
+configurações (no tablet e no celular, as configurações do editor ficam no menu Arquivo). Cada ação aceita vários atalhos, com aviso de conflito e botão para restaurar o padrão.
 
 ## O que ainda não existe
 

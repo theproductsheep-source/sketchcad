@@ -137,10 +137,26 @@ class EditorController extends ChangeNotifier {
 
   bool showRulers = true;
 
+  /// Mostra as linhas da grade. A captura na grade ([snapGrid]) é separada.
+  bool showGrid = true;
+
+  /// Painéis fixos do computador: camadas e desenhos, e propriedades.
+  bool showLeftPanel = true;
+  bool showRightPanel = true;
+
+  /// Distância (px) para pegar uma alça; maior nas telas de toque.
+  double handleRadiusPx = 10;
+
   /// Posição da origem do desenho na tela (px) e escala (px por mm).
   Offset offset = const Offset(40, 40);
   double scale = 0.1;
   Size viewSize = Size.zero;
+
+  /// Escala do último enquadramento, que vale 100 % no indicador de zoom.
+  double _fitScale = 0.1;
+
+  /// Zoom em relação ao desenho inteiro na tela.
+  double get zoomPercent => scale / _fitScale * 100;
 
   /// Posição do cursor em mm (já com snap), para a barra de status.
   Vec2? cursor;
@@ -339,6 +355,7 @@ class EditorController extends ChangeNotifier {
     final availW = math.max(size.width - 2 * padding, 1.0);
     final availH = math.max(size.height - 2 * padding, 1.0);
     scale = math.min(availW / w, availH / h).clamp(minScale, maxScale).toDouble();
+    _fitScale = scale;
     offset = Offset(
       size.width / 2 - box.center.x * scale,
       size.height / 2 - box.center.y * scale,
@@ -406,6 +423,21 @@ class EditorController extends ChangeNotifier {
     _prefsChanged();
   }
 
+  void toggleShowGrid() {
+    showGrid = !showGrid;
+    _prefsChanged();
+  }
+
+  void toggleLeftPanel() {
+    showLeftPanel = !showLeftPanel;
+    _prefsChanged();
+  }
+
+  void toggleRightPanel() {
+    showRightPanel = !showRightPanel;
+    _prefsChanged();
+  }
+
   /// Algum tipo de captura em pontos de objetos está ligado.
   bool get snapPointsOn => snapEndpoint || snapMidpoint || snapCenter || snapIntersection;
 
@@ -439,6 +471,9 @@ class EditorController extends ChangeNotifier {
         'radius': snapRadiusPx,
         'gridStep': customGridMm ?? 0,
         'rulers': showRulers,
+        'showGrid': showGrid,
+        'leftPanel': showLeftPanel,
+        'rightPanel': showRightPanel,
         'brushW': brushWidthPx,
         'brushS': brushSmoothing,
         'brushP': brushPressure,
@@ -456,6 +491,9 @@ class EditorController extends ChangeNotifier {
     final step = (m['gridStep'] as num?)?.toDouble() ?? 0;
     customGridMm = step > 0 ? step : null;
     showRulers = m['rulers'] as bool? ?? showRulers;
+    showGrid = m['showGrid'] as bool? ?? showGrid;
+    showLeftPanel = m['leftPanel'] as bool? ?? showLeftPanel;
+    showRightPanel = m['rightPanel'] as bool? ?? showRightPanel;
     brushWidthPx = ((m['brushW'] as num?)?.toDouble() ?? brushWidthPx).clamp(0.5, 30).toDouble();
     brushSmoothing = ((m['brushS'] as num?)?.toInt() ?? brushSmoothing).clamp(0, 3).toInt();
     brushPressure = m['brushP'] as bool? ?? brushPressure;
@@ -513,6 +551,31 @@ class EditorController extends ChangeNotifier {
     if (index < 0 || index >= document.layerCount) return;
     _pushUndo();
     document.layers[index].color = color;
+    _changed();
+  }
+
+  /// Camada dos objetos selecionados; nula se estiverem em camadas
+  /// diferentes. Sem seleção, é a camada ativa.
+  int? get currentLayer {
+    if (_selection.isEmpty) return activeLayer;
+    final layers = {for (final s in selectedShapes) s.layer};
+    return layers.length == 1 ? layers.first : null;
+  }
+
+  /// Passa os objetos selecionados para a camada [index]; sem seleção,
+  /// torna a camada ativa.
+  void setCurrentLayer(int index) {
+    if (index < 0 || index >= document.layerCount) return;
+    if (_selection.isEmpty) {
+      setActiveLayer(index);
+      return;
+    }
+    if (currentLayer == index) return;
+    _pushUndo();
+    document.shapes = [
+      for (final s in document.shapes) _selection.contains(s.id) ? s.onLayer(index) : s,
+    ];
+    _dropHiddenSelection();
     _changed();
   }
 
@@ -656,7 +719,7 @@ class EditorController extends ChangeNotifier {
     final shape = selected;
     if (shape == null || !document.isLayerVisible(shape.layer)) return null;
     final handles = shape.handles;
-    var best = 10 / scale;
+    var best = handleRadiusPx / scale;
     int? index;
     for (var i = 0; i < handles.length; i++) {
       final d = world.distanceTo(handles[i]);
@@ -1134,6 +1197,16 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Ativa o offset; com um objeto selecionado, já parte dele.
+  void startOffset() {
+    final source = selected;
+    setTool(Tool.offset);
+    if (source != null && source is! DimensionShape) {
+      _pickShape = source;
+      notifyListeners();
+    }
+  }
+
   void setArcByCenter(bool value) {
     arcByCenter = value;
     _clearPending();
@@ -1490,6 +1563,43 @@ class EditorController extends ChangeNotifier {
     document.shapes = document.shapes.where((s) => !_selection.contains(s.id)).toList();
     _selection = {};
     _changed();
+  }
+
+  /// O vértice selecionado pode ser apagado sem desfazer a polilinha.
+  bool get canRemoveVertex {
+    final shape = selected;
+    return shape is PolylineShape &&
+        selectedVertex != null &&
+        shape.vertexCount > shape.minVertices;
+  }
+
+  /// Insere um vértice na polilinha selecionada e o deixa selecionado: no
+  /// meio do trecho que sai do vértice selecionado ou, sem um, do mais longo.
+  void insertVertex() {
+    final shape = selected;
+    if (shape is! PolylineShape || shape.segmentCount == 0) return;
+    final middles = shape.midpoints;
+    final int segment;
+    final vertex = selectedVertex;
+    if (vertex != null) {
+      segment = math.min(vertex, shape.segmentCount - 1);
+    } else {
+      double lengthOf(int i) =>
+          shape.points[i].distanceTo(shape.points[(i + 1) % shape.vertexCount]);
+      var longest = 0;
+      for (var i = 1; i < shape.segmentCount; i++) {
+        if (lengthOf(i) > lengthOf(longest)) longest = i;
+      }
+      segment = longest;
+    }
+    _vertexShapeId = shape.id;
+    _vertexIndex = segment + 1;
+    updateShape(shape.withVertexInserted(segment, middles[segment]));
+  }
+
+  /// Apaga o vértice selecionado (e nunca a polilinha inteira).
+  void removeVertex() {
+    if (canRemoveVertex) deleteSelected();
   }
 
   /// Substitui um objeto (mesmo id) por [updated], como um passo do histórico.

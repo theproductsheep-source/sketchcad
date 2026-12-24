@@ -1,0 +1,216 @@
+import 'package:flutter/material.dart';
+
+import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
+import '../ui/adaptive.dart';
+import '../ui/controls.dart';
+import '../ui/sk_icons.dart';
+import 'layers.dart';
+import 'properties.dart';
+import 'tool_actions.dart';
+import 'top_bar.dart';
+
+/// Faixa de ferramentas: os grupos da aba aberta e, sempre à direita, a
+/// camada e (no computador) o estilo.
+class Ribbon extends StatelessWidget {
+  const Ribbon({super.key, required this.actions});
+
+  final EditorActions actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = CadColors.of(context);
+    final l = AppLocalizations.of(context)!;
+    final format = formFactor(context);
+    final touch = format.touch;
+    return Container(
+      height: touch ? 76 : 64,
+      decoration: BoxDecoration(
+        color: c.panel,
+        border: Border(bottom: BorderSide(color: c.line)),
+      ),
+      child: ListenableBuilder(
+        listenable: actions.changes,
+        builder: (context, _) {
+          final controller = actions.controller;
+          final tab = actions.tabs.tab;
+          final shape = controller.selected;
+          final measures = !touch && tab == EditorTab.object && shape != null
+              ? geometryFields(context, controller, shape).where((f) => f.main).toList()
+              : const <GeometryField>[];
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final group in toolGroups(context, controller, tab, panels: !touch))
+                        _RibbonGroup(
+                          label: group.label,
+                          children: [for (final a in group.actions) _RibbonButton(action: a)],
+                        ),
+                      if (measures.isNotEmpty)
+                        _RibbonGroup(
+                          label: l.groupMeasures,
+                          gap: 8,
+                          children: [
+                            for (final field in measures) SizedBox(width: 128, child: field.child),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              _RibbonGroup(
+                label: l.layer,
+                dividerLeft: true,
+                children: [SizedBox(width: 160, child: LayerSelect(controller: controller))],
+              ),
+              if (!touch)
+                _RibbonGroup(
+                  label: l.style,
+                  dividerLeft: true,
+                  gap: 8,
+                  children: [
+                    StyleColorDots(controller: controller),
+                    SizedBox(
+                      width: 120,
+                      child: StyleWidthField(controller: controller, label: l.lineWidth),
+                    ),
+                    SizedBox(width: 120, child: StyleDashSelect(controller: controller)),
+                  ],
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _RibbonGroup extends StatelessWidget {
+  const _RibbonGroup({
+    required this.label,
+    required this.children,
+    this.dividerLeft = false,
+    this.gap = 2,
+  });
+
+  final String label;
+  final List<Widget> children;
+  final bool dividerLeft;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = CadColors.of(context);
+    final touch = formFactor(context).touch;
+    final side = BorderSide(color: c.line);
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: touch ? 6 : 12),
+      decoration: BoxDecoration(
+        border: dividerLeft ? Border(left: side) : Border(right: side),
+      ),
+      child: Column(
+        children: [
+          SizedBox(
+            height: touch ? 54 : 40,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (i, child) in children.indexed) ...[
+                  if (i > 0) SizedBox(width: gap),
+                  child,
+                ],
+              ],
+            ),
+          ),
+          Text(label, maxLines: 1, style: SkText.label.copyWith(color: c.muted)),
+        ],
+      ),
+    );
+  }
+}
+
+class _RibbonButton extends StatelessWidget {
+  const _RibbonButton({required this.action});
+
+  final ToolAction action;
+
+  @override
+  Widget build(BuildContext context) => SkIconButton(
+        icon: action.icon,
+        tooltip: action.label,
+        size: UiMetrics.of(context).toolButton,
+        selected: action.selected,
+        chevron: action.menu != null,
+        onPressed: action.enabled ? () => action.run(context) : null,
+      );
+}
+
+/// Ferramenta com ícone e nome, na barra de baixo do celular. Com
+/// [showLabel] falso (celular deitado), só o ícone.
+class PhoneToolButton extends StatelessWidget {
+  const PhoneToolButton({super.key, required this.action, this.showLabel = true});
+
+  final ToolAction action;
+  final bool showLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!showLabel) return _RibbonButton(action: action);
+    final c = CadColors.of(context);
+    final color = action.enabled ? c.stroke : c.muted.withValues(alpha: 0.6);
+    return Semantics(
+      button: true,
+      selected: action.selected,
+      child: Material(
+        color: action.selected ? c.accentTint : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+          side: action.selected ? BorderSide(color: c.accent) : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: action.enabled ? () => action.run(context, above: true) : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ToolGlyph(action: action, color: color),
+                  const SizedBox(height: 2),
+                  Text(action.label, maxLines: 1, style: SkText.label.copyWith(color: color)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ícone de uma ferramenta, com a setinha quando ela abre um menu.
+class ToolGlyph extends StatelessWidget {
+  const ToolGlyph({super.key, required this.action, required this.color});
+
+  final ToolAction action;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (action.menu != null) const SizedBox(width: 12),
+          SkIconView(action.icon, color: color),
+          if (action.menu != null) SkIconView(SkIcon.chevronDown, size: 12, color: color),
+        ],
+      );
+}
