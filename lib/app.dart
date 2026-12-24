@@ -5,6 +5,7 @@ import 'core/library.dart';
 import 'core/settings.dart';
 import 'core/theme.dart';
 import 'l10n/app_localizations.dart';
+import 'ui/adaptive.dart';
 import 'ui/home_page.dart';
 
 /// Dá acesso às configurações e à biblioteca de desenhos em qualquer tela.
@@ -61,6 +62,13 @@ class SketchCadApp extends StatelessWidget {
           theme: buildTheme(Brightness.light),
           darkTheme: buildTheme(Brightness.dark),
           themeMode: settings.themeMode,
+          // Nas telas de toque, os controles do tema são maiores.
+          builder: (context, child) => formFactor(context).touch
+              ? Theme(
+                  data: buildTheme(Theme.of(context).brightness, touch: true),
+                  child: child!,
+                )
+              : child!,
           home: const HomePage(),
         ),
       ),

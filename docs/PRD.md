@@ -59,7 +59,7 @@ A v1 já está construída e passa na análise e nos testes automáticos (158 te
 | Organização | Camadas (adicionar, remover), cor, espessura e traço por objeto |
 | Arquivos | Salvar e abrir `.skcad`, salvamento automático, exportar DXF, SVG e PNG, importar DXF básico |
 | Comandos | Barra de comandos (Enter) com sugestões, histórico e argumentos; página Comandos pesquisável; atalhos configuráveis |
-| Interface | Tela inicial, editor, temas claro e escuro, 3 idiomas, ícone do app e conjunto provisório de ícones próprios (SVG) |
+| Interface | Tela inicial, editor, temas claro e escuro, 3 idiomas, ícone do app e conjunto de ícones próprios (SVG), layouts de computador, tablet e celular |
 
 Limites conhecidos da v1: as cotas não acompanham o objeto quando ele é movido, não são alvo de snap nem de offset, e os casos de offset que se cruzariam sozinhos mostram um aviso em vez de desenhar.
 
@@ -67,13 +67,13 @@ Limites conhecidos da v1: as cotas não acompanham o objeto quando ele é movido
 
 O novo design foi aprovado em 2026-12-24 e está no [Figma](https://www.figma.com/design/vMDfm4ZkYZf558BgySUAtp/SketchCAD). Ele junta ferramentas no estilo do AutoCAD, a organização do Revit e o visual do Figma.
 
-- **Faixa com abas:** Desenhar, Modificar, Anotar e Exibir, mais uma aba do objeto selecionado. Camada e Estilo ficam fixos à direita.
+- **Faixa com abas:** Desenhar, Modificar, Anotar e Exibir, mais uma aba do objeto selecionado. Camada e Estilo ficam à direita. As opções da ferramenta ativa também aparecem na faixa, no espaço do Estilo; no celular, num cartão sobre o desenho.
 - **Painéis:** Camadas e Desenhos à esquerda, Propriedades à direita, linha de comando e barra de status embaixo.
 - **Toque:** o tablet vem primeiro, em paisagem e em retrato, com alvos de pelo menos 44 px. O celular tem telas próprias.
-- **Lixeira:** fica ao lado de Desfazer e Refazer em todas as telas, apagada quando nada está selecionado. No celular, Configurações fica no menu Arquivo.
+- **Lixeira:** fica ao lado de Desfazer e Refazer em todas as telas, apagada quando nada está selecionado. No tablet e no celular, Configurações fica no menu Arquivo.
 - **Ferramentas futuras:** os botões dos lotes 4, 5 e 6 ficam escondidos até cada ferramenta funcionar.
 
-O design entra no app em cinco etapas. O motor de desenho e os arquivos `.skcad` não mudam.
+O design entrou no app em cinco etapas, todas prontas. O motor de desenho e os arquivos `.skcad` não mudam.
 
 | Etapa | O que muda | Onde |
 | --- | --- | --- |
@@ -97,7 +97,7 @@ O SketchCAD não tenta ser um CAD completo; estes itens ficam de fora da v1 e de
 
 ## Roadmap priorizado
 
-O lote 2 torna o app usável de verdade (salvar, abrir e trocar arquivos); o lote 3 acrescenta o pincel e a grade de perspectiva. O novo design (item 17) vem agora. Os lotes 4, 5 e 6 (modificar, precisão, aparar e concordar) vêm da comparação com as ferramentas 2D essenciais do AutoCAD e são os próximos; o lote 6 também recebe os blocos reutilizáveis (item 16). O restante segue por prioridade, ajustável conforme o uso real.
+O lote 2 torna o app usável de verdade (salvar, abrir e trocar arquivos); o lote 3 acrescenta o pincel e a grade de perspectiva. O novo design (item 17) está pronto. Os lotes 4, 5 e 6 (modificar, precisão, aparar e concordar) vêm da comparação com as ferramentas 2D essenciais do AutoCAD e são os próximos; o lote 6 também recebe os blocos reutilizáveis (item 16). O restante segue por prioridade, ajustável conforme o uso real.
 
 | # | Lote | Entrega | Por que agora | Critério de pronto |
 | --- | --- | --- | --- | --- |
@@ -110,14 +110,14 @@ O lote 2 torna o app usável de verdade (salvar, abrir e trocar arquivos); o lot
 | 7 | Depois | Ferramenta de texto | Anotar o desenho além das cotas | Texto editável, com tamanho e rotação, salvo e exportado |
 | 8 | Depois | Cotas associadas ao objeto | Hoje a cota não acompanha o objeto movido | Mover ou editar um objeto atualiza as cotas ligadas a ele |
 | 9 | Depois | Desempenho com muitos objetos | Evitar travar em desenhos reais | Fluidez com 5.000 objetos, definida por teste de desempenho |
-| 10 | Novo design, etapa 3 | Layout de tablet na vertical | Hoje usa o layout de desktop | Painéis e barras utilizáveis em tablet em retrato |
+| 10 | Pronto | Layout de tablet na vertical | Hoje usa o layout de desktop | Painéis e barras utilizáveis em tablet em retrato |
 | 11 | Depois | Múltiplas folhas | Desenhos maiores | Alternar entre folhas |
-| 12 | Novo design, etapa 1 | Ícones definitivos | O conjunto do app é provisório e o novo já foi aprovado | Trocar os SVGs de `assets/icons` pelos do Figma |
+| 12 | Pronto | Ícones definitivos | O conjunto do app é provisório e o novo já foi aprovado | Trocar os SVGs de `assets/icons` pelos do Figma |
 | 13 | 4 | Modificar: copiar e colar, mover com ponto base, girar, espelhar, escalar | Hoje só dá para arrastar e fazer offset; são os comandos mais usados de quem vem do AutoCAD | Selecionar, clicar no ponto base e no segundo ponto ou digitar o valor (`rotate 45`, `scale 2`), com prévia; opção de manter o original (cópia); Ctrl+C, Ctrl+V e Ctrl+D; vale para todos os tipos de objeto, e o retângulo ganha ângulo próprio para poder girar sem virar polilinha |
 | 14 | 5 | Precisão: entrada numérica ao desenhar, rastreamento polar e snaps novos | O princípio 3 pede entrada numérica, e hoje a medida só é ajustada depois no painel | Campo junto ao cursor aceita `3000`, `3000<30`, `@500,200` e `x,y`; rastreamento polar com ângulos configuráveis (15°, 30°, 45°); snaps de perpendicular, tangente, quadrante e mais próximo |
 | 15 | 6 | Aparar, estender, concordância e chanfro | Base do desenho de planta depois de linha e offset | Aparar e estender clicando no trecho, para linha, arco, círculo e polilinha; concordância com raio e chanfro entre duas linhas, depois entre linha e arco |
 | 16 | 6 | Blocos reutilizáveis e, depois, porta e janela prontas (alcance a confirmar) | Reuso de peças; uma porta com largura ajustável acelera a planta simples; depende do girar, espelhar e escalar do lote 4 | A confirmar com o alcance. Proposta: criar, inserir e editar um bloco, com as cópias acompanhando o original; porta e janela com largura ajustável; sem editor de famílias |
-| 17 | Agora | Novo design da interface, em cinco etapas | O design foi aprovado e prepara o lugar das ferramentas dos lotes 4 a 6 | Telas do app iguais às do Figma no computador, tablet e celular, nos temas claro e escuro; todas as funções atuais continuam acessíveis; nenhum texto ou botão cortado a partir de 360 px de largura |
+| 17 | Pronto | Novo design da interface, em cinco etapas | O design foi aprovado e prepara o lugar das ferramentas dos lotes 4 a 6 | Telas do app iguais às do Figma no computador, tablet e celular, nos temas claro e escuro; todas as funções atuais continuam acessíveis; nenhum texto ou botão cortado a partir de 360 px de largura |
 
 ## Requisitos não funcionais
 

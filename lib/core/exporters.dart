@@ -115,9 +115,8 @@ class ExportContext {
 // ----------------------------------------------------------- cores e traços
 
 const _inkColor = 0xFF1B1F2A;
-const _mutedColor = 0xFF6B7280;
-const _accentColor = 0xFF2F6BFF;
-const _dimensionColor = 0xFF0E8F6E;
+const _furnitureColor = 0xFF30A46C;
+const _dimensionColor = 0xFFF76B15;
 
 /// Cor ARGB de um objeto na exportação: a própria, a da camada ou a padrão
 /// de impressão (independente do tema claro ou escuro da tela).
@@ -129,8 +128,8 @@ int exportColor(SketchDocument doc, Shape shape) {
   final layerColor = layer.color;
   if (layerColor != null) return layerColor;
   return switch (layer.builtin) {
-    1 => _mutedColor,
-    2 => _accentColor,
+    1 => _furnitureColor,
+    2 => _dimensionColor,
     _ => _inkColor,
   };
 }
@@ -333,7 +332,7 @@ const _aci = <(int, int, int, int)>[
 
 /// Índice de cor do AutoCAD mais próximo de [argb].
 int nearestAci(int argb) {
-  if (argb == _dimensionColor) return 3;
+  if (argb == _furnitureColor) return 3; // o mais próximo seria um cinza
   final r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
   var best = 7;
   var bestDist = 1 << 30;

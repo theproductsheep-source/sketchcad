@@ -1,0 +1,288 @@
+import 'package:flutter/material.dart';
+
+import '../core/geometry.dart';
+import '../core/perspective.dart';
+import '../l10n/app_localizations.dart';
+import '../ui/controls.dart';
+import '../ui/labels.dart';
+import '../ui/sk_icons.dart';
+import 'editor_controller.dart';
+import 'properties.dart' show selectionTitle;
+import 'snap_options.dart';
+
+/// Abas da faixa de ferramentas. [object] só existe com algo selecionado.
+enum EditorTab { draw, modify, annotate, view, object }
+
+/// Aba aberta. Ao selecionar um objeto com a ferramenta Seleção, a aba dele
+/// abre sozinha; ao soltar a seleção, volta a que estava antes.
+class EditorTabs extends ChangeNotifier {
+  EditorTabs(this._controller) {
+    _hadSelection = _controller.selectionCount > 0;
+    _controller.addListener(_onController);
+  }
+
+  final EditorController _controller;
+  EditorTab _tab = EditorTab.draw;
+  EditorTab _previous = EditorTab.draw;
+  bool _hadSelection = false;
+
+  EditorTab get tab => _tab;
+
+  void open(EditorTab tab) {
+    if (tab == _tab) return;
+    if (tab == EditorTab.object) _previous = _tab;
+    _tab = tab;
+    notifyListeners();
+  }
+
+  void _onController() {
+    final has = _controller.selectionCount > 0;
+    if (has == _hadSelection) return;
+    _hadSelection = has;
+    if (has && _controller.tool == Tool.select) {
+      open(EditorTab.object);
+    } else if (!has && _tab == EditorTab.object) {
+      open(_previous);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onController);
+    super.dispose();
+  }
+}
+
+String tabLabel(AppLocalizations l, EditorTab tab, EditorController c) => switch (tab) {
+      EditorTab.draw => l.tabDraw,
+      EditorTab.modify => l.tabModify,
+      EditorTab.annotate => l.tabAnnotate,
+      EditorTab.view => l.tabView,
+      EditorTab.object => selectionTitle(l, c),
+    };
+
+/// Um botão da faixa de ferramentas. Com [menu], o toque abre as opções.
+class ToolAction {
+  const ToolAction({
+    required this.icon,
+    required this.label,
+    this.onTap,
+    this.menu,
+    this.selected = false,
+  });
+
+  final SkIcon icon;
+  final String label;
+
+  /// Nulo (e sem [menu]) desliga o botão.
+  final VoidCallback? onTap;
+  final List<SkMenuItem<VoidCallback>>? menu;
+  final bool selected;
+
+  bool get enabled => onTap != null || menu != null;
+
+  Future<void> run(BuildContext context, {bool above = false}) async {
+    final items = menu;
+    if (items == null) {
+      onTap?.call();
+      return;
+    }
+    (await showSkMenu<VoidCallback>(context, items, above: above))?.call();
+  }
+}
+
+/// Botões que fazem parte de um mesmo assunto, com o nome embaixo.
+class ToolGroup {
+  const ToolGroup(this.label, this.actions);
+
+  final String label;
+  final List<ToolAction> actions;
+}
+
+SkIcon dimKindIcon(DimKind kind) => switch (kind) {
+      DimKind.aligned => SkIcon.dimAligned,
+      DimKind.horizontal => SkIcon.dimH,
+      DimKind.vertical => SkIcon.dimV,
+      DimKind.radius => SkIcon.dimRadius,
+      DimKind.diameter => SkIcon.dimDiameter,
+      DimKind.angular => SkIcon.dimAngular,
+    };
+
+/// Os botões da aba [tab]. É a mesma lista para o computador, o tablet e o
+/// celular; [panels] inclui os botões dos painéis fixos do computador.
+List<ToolGroup> toolGroups(
+  BuildContext context,
+  EditorController c,
+  EditorTab tab, {
+  bool panels = false,
+}) {
+  final l = AppLocalizations.of(context)!;
+
+  ToolAction tool(Tool t, {String? label}) => ToolAction(
+        icon: toolIcon(t),
+        label: label ?? toolLabel(l, t),
+        selected: c.tool == t,
+        onTap: () => c.setTool(t),
+      );
+
+  final offset = ToolAction(
+    icon: SkIcon.offset,
+    label: l.toolOffset,
+    selected: c.tool == Tool.offset,
+    onTap: c.startOffset,
+  );
+  final delete = ToolAction(
+    icon: SkIcon.delete,
+    label: l.delete,
+    onTap: c.selectionCount == 0 ? null : c.deleteSelected,
+  );
+  final isPolyline = c.selected is PolylineShape;
+  final vertices = ToolGroup(l.propVertices, [
+    ToolAction(
+      icon: SkIcon.vertexAdd,
+      label: l.vertexAdd,
+      onTap: isPolyline ? c.insertVertex : null,
+    ),
+    ToolAction(
+      icon: SkIcon.vertexRemove,
+      label: l.vertexRemove,
+      onTap: c.canRemoveVertex ? c.removeVertex : null,
+    ),
+  ]);
+  final perspective = c.perspective;
+  final perspectiveOn = perspective?.visible ?? false;
+
+  void openPerspective(PerspectiveMode mode) {
+    c.showPerspective();
+    c.setPerspectiveMode(mode);
+    c.setTool(Tool.perspective);
+  }
+
+  switch (tab) {
+    case EditorTab.draw:
+      return [
+        ToolGroup(l.groupNavigate, [tool(Tool.select, label: l.selectTool), tool(Tool.pan)]),
+        ToolGroup(l.groupShapes, [
+          tool(Tool.line),
+          tool(Tool.polyline),
+          tool(Tool.rect),
+          tool(Tool.circle),
+          ToolAction(
+            icon: SkIcon.arc,
+            label: l.toolArc,
+            selected: c.tool == Tool.arc,
+            menu: [
+              for (final center in [false, true])
+                SkMenuItem(
+                  () {
+                    c.setTool(Tool.arc);
+                    c.setArcByCenter(center);
+                  },
+                  center ? l.arcModeCenter : l.arcMode3pt,
+                  icon: center ? SkIcon.arcCenter : SkIcon.arc3p,
+                  checked: c.tool == Tool.arc && c.arcByCenter == center,
+                ),
+            ],
+          ),
+        ]),
+        ToolGroup(l.groupFree, [tool(Tool.brush)]),
+        ToolGroup(l.groupGuide, [
+          ToolAction(
+            icon: SkIcon.perspective,
+            label: l.toolPerspective,
+            selected: c.tool == Tool.perspective,
+            menu: [
+              for (final mode in PerspectiveMode.values)
+                SkMenuItem(
+                  () => openPerspective(mode),
+                  mode == PerspectiveMode.onePoint ? l.perspMode1 : l.perspMode2,
+                  icon: mode == PerspectiveMode.onePoint ? SkIcon.persp1 : SkIcon.persp2,
+                  checked: perspectiveOn && perspective?.mode == mode,
+                ),
+              if (perspectiveOn)
+                SkMenuItem(c.hidePerspective, l.perspHide, icon: SkIcon.layerHide),
+            ],
+          ),
+        ]),
+        ToolGroup(l.groupQuickModify, [offset]),
+        ToolGroup(l.groupMeasure, [tool(Tool.dim)]),
+      ];
+    case EditorTab.modify:
+      return [
+        ToolGroup(l.groupAdjust, [offset]),
+        vertices,
+        ToolGroup(l.delete, [delete]),
+      ];
+    case EditorTab.annotate:
+      return [
+        ToolGroup(l.cmdGroupDimension, [
+          for (final kind in DimKind.values)
+            ToolAction(
+              icon: dimKindIcon(kind),
+              label: dimKindLabel(l, kind),
+              selected: c.tool == Tool.dim && c.dimKind == kind,
+              onTap: () => c.setDimKind(kind),
+            ),
+        ]),
+        ToolGroup(l.shortcutGroupSnap, [
+          for (final s in snapKinds(l, c))
+            ToolAction(icon: s.icon, label: s.label, selected: s.on, onTap: s.toggle),
+        ]),
+      ];
+    case EditorTab.view:
+      return [
+        ToolGroup(l.groupZoom, [
+          ToolAction(icon: SkIcon.zoomIn, label: l.zoomIn, onTap: () => c.zoomBy(1.25)),
+          ToolAction(icon: SkIcon.zoomOut, label: l.zoomOut, onTap: () => c.zoomBy(0.8)),
+          ToolAction(icon: SkIcon.fit, label: l.fitView, onTap: () => c.fit(c.viewSize)),
+        ]),
+        ToolGroup(l.groupShow, [
+          ToolAction(
+            icon: SkIcon.ruler,
+            label: l.rulers,
+            selected: c.showRulers,
+            onTap: c.toggleRulers,
+          ),
+          ToolAction(
+            icon: SkIcon.snapGrid,
+            label: l.showGrid,
+            selected: c.showGrid,
+            onTap: c.toggleShowGrid,
+          ),
+          ToolAction(
+            icon: SkIcon.perspective,
+            label: l.toolPerspective,
+            selected: perspectiveOn,
+            onTap: perspectiveOn ? c.hidePerspective : c.showPerspective,
+          ),
+          if (panels) ...[
+            ToolAction(
+              icon: SkIcon.panelLeft,
+              label: l.leftPanel,
+              selected: c.showLeftPanel,
+              onTap: c.toggleLeftPanel,
+            ),
+            ToolAction(
+              icon: SkIcon.panelRight,
+              label: l.rightPanel,
+              selected: c.showRightPanel,
+              onTap: c.toggleRightPanel,
+            ),
+          ],
+        ]),
+        ToolGroup(l.shortcutGroupSnap, [
+          ToolAction(
+            icon: SkIcon.snapOptions,
+            label: l.snapOptions,
+            onTap: () => showSnapOptionsDialog(context, c),
+          ),
+        ]),
+      ];
+    case EditorTab.object:
+      return [
+        ToolGroup(l.tabModify, [offset]),
+        if (isPolyline) vertices,
+        ToolGroup(l.delete, [delete]),
+      ];
+  }
+}

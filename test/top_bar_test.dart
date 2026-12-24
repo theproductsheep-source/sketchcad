@@ -9,6 +9,8 @@ import 'package:sketchcad/core/units.dart';
 import 'package:sketchcad/editor/cad_canvas.dart';
 import 'package:sketchcad/editor/editor_controller.dart';
 
+import 'app_fonts.dart';
+
 /// Abre o editor com a planta de exemplo numa tela de [size] e devolve o
 /// controlador.
 Future<EditorController> openEditor(WidgetTester tester, Size size) async {
@@ -29,18 +31,18 @@ Future<EditorController> openEditor(WidgetTester tester, Size size) async {
   );
   await tester.pumpWidget(SketchCadApp(settings: settings, library: library));
   await tester.pumpAndSettle();
-  // A tela inicial já estoura em telas pequenas; aqui só interessa o editor.
-  tester.takeException();
   await tester.tap(find.text('planta-sala'));
   await tester.pumpAndSettle();
   return tester.widget<CadCanvas>(find.byType(CadCanvas)).controller;
 }
 
 IconButton buttonOf(WidgetTester tester, String tooltip) => tester.widget<IconButton>(
-      find.ancestor(of: find.byTooltip(tooltip), matching: find.byType(IconButton)),
-    );
+  find.ancestor(of: find.byTooltip(tooltip), matching: find.byType(IconButton)),
+);
 
 void main() {
+  setUpAll(loadAppFonts);
+
   const sizes = {
     'celular estreito': Size(360, 780),
     'celular': Size(412, 915),
@@ -72,23 +74,26 @@ void main() {
     });
   }
 
-  testWidgets('no celular, Configurações fica no menu Arquivo', (tester) async {
-    await openEditor(tester, const Size(412, 915));
-    expect(find.byTooltip('Configurações'), findsNothing);
+  for (final size in const [Size(412, 915), Size(1280, 800)]) {
+    testWidgets('no toque ($size), Configurações fica no menu Arquivo', (tester) async {
+      await openEditor(tester, size);
+      expect(find.byTooltip('Configurações'), findsNothing);
 
-    await tester.tap(find.byTooltip('Arquivo'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Configurações'));
-    await tester.pumpAndSettle();
-    expect(find.text('Idioma'), findsOneWidget);
-  });
+      await tester.tap(find.byTooltip('Arquivo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Configurações'));
+      await tester.pumpAndSettle();
+      expect(find.text('Idioma'), findsOneWidget);
+    });
+  }
 
-  testWidgets('no tablet e no computador, Configurações continua na barra', (tester) async {
+  testWidgets('no computador, Configurações fica na barra', (tester) async {
     await openEditor(tester, const Size(1280, 800));
     expect(find.byTooltip('Configurações'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Arquivo'));
+    await tester.tap(find.text('Arquivo'));
     await tester.pumpAndSettle();
+    expect(find.text('Salvar'), findsOneWidget);
     expect(find.text('Configurações'), findsNothing);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }
