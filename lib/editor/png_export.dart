@@ -134,6 +134,14 @@ void _paint(
         canvas.drawCircle(_o(pts.first), width / 2, ui.Paint()..color = color);
         break;
       }
+      if (s.style.dash != LineDash.solid) {
+        final path = ui.Path()..moveTo(pts.first.x, pts.first.y);
+        for (final v in pts.skip(1)) {
+          path.lineTo(v.x, v.y);
+        }
+        _drawPath(canvas, path, stroke, s.style.dash, width);
+        break;
+      }
       final base = exportWidthPx(ctx.doc, s) * pxToMm;
       for (var i = 0; i + 1 < pts.length; i++) {
         stroke.strokeWidth = base * (free.factorAt(i) + free.factorAt(i + 1)) / 2;

@@ -268,6 +268,12 @@ String offsetErrorText(AppLocalizations l, OffsetError e) => switch (e) {
 
 String hintText(AppLocalizations l, ToolHint h) => switch (h) {
       ToolHint.none => '',
+      ToolHint.lineStart => l.hintArcStart,
+      ToolHint.lineNext => l.hintLineNext,
+      ToolHint.rectFrom => l.hintRectFrom,
+      ToolHint.rectTo => l.hintRectTo,
+      ToolHint.circleCenter => l.hintCircleCenter,
+      ToolHint.circleRadius => l.hintCircleRadius,
       ToolHint.arcStart => l.hintArcStart,
       ToolHint.arcThrough => l.hintArcThrough,
       ToolHint.arcEnd => l.hintArcEnd,

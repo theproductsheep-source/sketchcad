@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'document.dart';
 import 'geometry.dart';
+import 'text.dart';
 import 'units.dart';
 
 /// 1 pixel de tela (96 dpi) em milímetros. As espessuras e os textos do
@@ -150,10 +151,10 @@ double exportWidthPx(SketchDocument doc, Shape shape) {
 /// Cor ARGB como "#rrggbb".
 String hexColor(int argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 
-/// Número com até 3 casas, sem zeros à direita.
-String fmtNum(double v) {
-  if (v.abs() < 5e-4) return '0';
-  var s = v.toStringAsFixed(3);
+/// Número com até [decimals] casas, sem zeros à direita.
+String fmtNum(double v, [int decimals = 3]) {
+  if (v.abs() < 0.5 * math.pow(10, -decimals)) return '0';
+  var s = v.toStringAsFixed(decimals);
   if (s.contains('.')) {
     s = s.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
   }
@@ -262,6 +263,11 @@ String _svgShape(ExportContext ctx, Shape s) {
     case ArcShape arc:
       final a = pointOnCircle(arc.center, arc.radius, arc.start);
       final b = pointOnCircle(arc.center, arc.radius, arc.end);
+      // Um comando A que volta ao ponto de partida não desenha nada.
+      if (fmtNum(a.x) == fmtNum(b.x) && fmtNum(a.y) == fmtNum(b.y) && arc.sweep > math.pi) {
+        return '<circle cx="${fmtNum(arc.center.x)}" cy="${fmtNum(arc.center.y)}" '
+            'r="${fmtNum(arc.radius)}" $stroke/>';
+      }
       final large = arc.sweep > math.pi ? 1 : 0;
       // Nossos ângulos crescem no sentido anti-horário da tela (sweep-flag 0).
       return '<path d="M${fmtNum(a.x)} ${fmtNum(a.y)} A${fmtNum(arc.radius)} ${fmtNum(arc.radius)} '
@@ -279,7 +285,7 @@ String _svgShape(ExportContext ctx, Shape s) {
         return '<circle cx="${fmtNum(pts.first.x)}" cy="${fmtNum(pts.first.y)}" '
             'r="${fmtNum(width / 2)}" fill="$c" stroke="none"/>';
       }
-      if (free.pressures == null) {
+      if (free.pressures == null || s.style.dash != LineDash.solid) {
         final list = pts.map((p) => '${fmtNum(p.x)},${fmtNum(p.y)}').join(' ');
         return '<polyline points="$list" $stroke/>';
       }
@@ -351,15 +357,10 @@ int nearestAci(int argb) {
 }
 
 String _asciiName(String name, int fallback) {
-  const from = 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ';
-  const to = 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN';
   final sb = StringBuffer();
-  for (final r in name.runes) {
+  for (final r in stripAccents(name).runes) {
     final ch = String.fromCharCode(r);
-    final i = from.indexOf(ch);
-    if (i >= 0) {
-      sb.write(to[i]);
-    } else if (RegExp(r'[A-Za-z0-9_\-]').hasMatch(ch)) {
+    if (RegExp(r'[A-Za-z0-9_\-]').hasMatch(ch)) {
       sb.write(ch);
     } else {
       sb.write('_');
@@ -374,24 +375,31 @@ String _asciiName(String name, int fallback) {
 String buildDxf(ExportContext ctx, {List<Segment> extraGuides = const []}) {
   final unit = ctx.options.unit;
   double v(double mm) => unit.fromMm(mm);
-  String x(double mm) => fmtNum(v(mm));
-  String y(double mm) => fmtNum(v(-mm));
+  // Em metros, 3 casas arredondariam tudo para o milímetro.
+  String n6(double value) => fmtNum(value, 6);
+  String x(double mm) => n6(v(mm));
+  String y(double mm) => n6(v(-mm));
 
-  // Nomes de camada: ASCII e sem repetição.
+  // Nomes de camada: ASCII e sem repetição. Para o CAD, "Parede" e "PAREDE"
+  // são a mesma camada.
+  const guideLayer = 'PERSPECTIVA';
   final names = <String>[];
+  final used = {if (extraGuides.isNotEmpty) guideLayer};
   for (var i = 0; i < ctx.doc.layerCount; i++) {
     var n = _asciiName(ctx.layerName(i), i + 1);
-    while (names.contains(n)) {
+    while (!used.add(n.toUpperCase())) {
       n = '$n${i + 1}';
     }
     names.add(n);
   }
   final keep = ctx.options.keepLayers;
-  const guideLayer = 'PERSPECTIVA';
 
   final out = StringBuffer();
   void g(int code, Object value) => out.write('${code.toString().padLeft(3)}\n$value\n');
 
+  // O R12 não tem onde guardar a unidade; o comentário faz o SketchCAD abrir
+  // o próprio arquivo no tamanho certo.
+  g(999, '$dxfUnitComment${unit.name}');
   g(0, 'SECTION');
   g(2, 'HEADER');
   g(9, r'$ACADVER');
@@ -486,16 +494,16 @@ String buildDxf(ExportContext ctx, {List<Segment> extraGuides = const []}) {
         g(10, x(c.center.x));
         g(20, y(c.center.y));
         g(30, '0.0');
-        g(40, fmtNum(v(c.radius)));
+        g(40, n6(v(c.radius)));
       case ArcShape a:
         header('ARC', a);
         g(10, x(a.center.x));
         g(20, y(a.center.y));
         g(30, '0.0');
-        g(40, fmtNum(v(a.radius)));
+        g(40, n6(v(a.radius)));
         // Com o Y invertido os ângulos anti-horários continuam os mesmos.
-        g(50, fmtNum(normalizeAngle(a.start) * 180 / math.pi));
-        g(51, fmtNum(normalizeAngle(a.end) * 180 / math.pi));
+        g(50, n6(normalizeAngle(a.start) * 180 / math.pi));
+        g(51, n6(normalizeAngle(a.end) * 180 / math.pi));
       case PolylineShape p:
         polyline(p, p.points, p.closed);
       case FreehandShape f:
@@ -515,9 +523,9 @@ String buildDxf(ExportContext ctx, {List<Segment> extraGuides = const []}) {
         g(10, x(c.x));
         g(20, y(c.y));
         g(30, '0.0');
-        g(40, fmtNum(v(d.textSize * pxToMm)));
+        g(40, n6(v(d.textSize * pxToMm)));
         g(1, _dxfText(ctx.dimText(d)));
-        g(50, fmtNum(-geo.textAngle * 180 / math.pi));
+        g(50, n6(-geo.textAngle * 180 / math.pi));
         g(72, 1);
         g(11, x(c.x));
         g(21, y(c.y));
@@ -543,11 +551,21 @@ String buildDxf(ExportContext ctx, {List<Segment> extraGuides = const []}) {
   return out.toString();
 }
 
-/// Texto do DXF R12: só ASCII (o resto vira "?").
+/// Começo do comentário que guarda a unidade do DXF.
+const dxfUnitComment = 'SketchCAD units=';
+
+/// Texto do DXF R12: só ASCII. Os símbolos de grau, diâmetro e mais ou menos
+/// têm códigos próprios, os acentos saem e o resto vira "?".
 String _dxfText(String s) {
   final sb = StringBuffer();
-  for (final r in s.runes) {
-    sb.write(r < 128 && r >= 32 ? String.fromCharCode(r) : (r == 0xB0 ? '%%d' : '?'));
+  for (final r in stripAccents(s).runes) {
+    sb.write(switch (r) {
+      0xB0 => '%%d',
+      0xD8 || 0x2300 => '%%c',
+      0xB1 => '%%p',
+      >= 32 && < 128 => String.fromCharCode(r),
+      _ => '?',
+    });
   }
   return sb.toString();
 }

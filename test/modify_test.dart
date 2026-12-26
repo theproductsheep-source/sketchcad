@@ -159,7 +159,7 @@ void main() {
       expect(buildSvg(ctx(ExportFormat.svg)), contains('<polygon'));
       final dxf = buildDxf(ctx(ExportFormat.dxf));
       final corner = r.corners[1];
-      expect(dxf, contains(fmtNum(corner.x)));
+      expect(dxf, contains(fmtNum(corner.x, 6)));
     });
   });
 

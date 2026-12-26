@@ -16,6 +16,113 @@ EditorController makeController() {
 }
 
 void main() {
+  group('linha, retângulo e círculo por cliques', () {
+    test('linha: cada clique cria um trecho separado a partir do último ponto', () {
+      final c = makeController()..setTool(Tool.line);
+      expect(c.hint, ToolHint.lineStart);
+      c.clickAt(const Vec2(0, 0));
+      expect(c.hint, ToolHint.lineNext);
+      expect(c.document.shapes, isEmpty);
+      c.setCursor(const Vec2(500, 0));
+      expect((c.draft! as LineShape).b, const Vec2(500, 0));
+      c.clickAt(const Vec2(1000, 0));
+      c.clickAt(const Vec2(1000, 1000));
+
+      final lines = c.document.shapes.cast<LineShape>();
+      expect(lines.length, 2);
+      expect(lines[0].id, isNot(lines[1].id));
+      expect(lines[1].a, lines[0].b);
+      expect(c.hasPending, isTrue);
+
+      expect(c.finishLine(), isTrue);
+      expect(c.hasPending, isFalse);
+      expect(c.draft, isNull);
+      expect(c.tool, Tool.line);
+      expect(c.document.shapes.length, 2);
+      expect(c.finishLine(), isFalse);
+    });
+
+    test('linha: Esc termina sem apagar os trechos', () {
+      final c = makeController()..setTool(Tool.line);
+      c.clickAt(const Vec2(0, 0));
+      c.clickAt(const Vec2(1000, 0));
+      expect(c.cancelPending(), isTrue);
+      expect(c.document.shapes.length, 1);
+      expect(c.hasPending, isFalse);
+    });
+
+    test('linha: clicar de novo no último ponto termina; no primeiro, não', () {
+      final c = makeController()..setTool(Tool.line);
+      c.clickAt(const Vec2(0, 0));
+      c.clickAt(const Vec2(0, 0));
+      expect(c.pendingPoints, const [Vec2(0, 0)]);
+      c.clickAt(const Vec2(1000, 0));
+      c.clickAt(const Vec2(1050, 0)); // toque duplo, 5 px ao lado
+      expect(c.document.shapes.length, 1);
+      expect(c.hasPending, isFalse);
+    });
+
+    test('linha: desfazer volta ao ponto anterior e refazer termina a sequência', () {
+      final c = makeController()..setTool(Tool.line);
+      c.clickAt(const Vec2(0, 0));
+      c.clickAt(const Vec2(1000, 0));
+      c.clickAt(const Vec2(1000, 1000));
+      c.undo();
+      expect(c.pendingPoints, const [Vec2(0, 0), Vec2(1000, 0)]);
+      expect((c.draft! as LineShape).a, const Vec2(1000, 0));
+      c.clickAt(const Vec2(2000, 0));
+      expect((c.document.shapes.last as LineShape).a, const Vec2(1000, 0));
+      c.undo();
+      c.redo();
+      expect(c.document.shapes.length, 2);
+      expect(c.hasPending, isFalse);
+    });
+
+    test('linha: o ortogonal vale entre os cliques', () {
+      final c = makeController()
+        ..setTool(Tool.line)
+        ..ortho = true;
+      c.clickAt(const Vec2(0, 0));
+      c.clickAt(const Vec2(1000, 200));
+      expect((c.document.shapes.single as LineShape).b, const Vec2(1000, 0));
+    });
+
+    test('retângulo: dois cantos, também com o ortogonal ligado', () {
+      final c = makeController()
+        ..setTool(Tool.rect)
+        ..ortho = true;
+      expect(c.hint, ToolHint.rectFrom);
+      c.clickAt(const Vec2(1000, 500));
+      expect(c.hint, ToolHint.rectTo);
+      c.clickAt(const Vec2(1000, 0)); // sem largura: continua esperando
+      expect(c.document.shapes, isEmpty);
+      c.clickAt(const Vec2(0, 0));
+      final rect = c.document.shapes.single as RectShape;
+      expect((rect.width, rect.height), (1000, 500));
+      expect(c.selectedId, rect.id);
+      expect(c.hasPending, isFalse);
+      expect(c.draft, isNull);
+    });
+
+    test('círculo: centro e raio', () {
+      final c = makeController()..setTool(Tool.circle);
+      expect(c.hint, ToolHint.circleCenter);
+      c.clickAt(const Vec2(100, 100));
+      expect(c.hint, ToolHint.circleRadius);
+      c.clickAt(const Vec2(100, 500));
+      final circle = c.document.shapes.single as CircleShape;
+      expect(circle.center, const Vec2(100, 100));
+      expect(circle.radius, closeTo(400, 1e-9));
+    });
+
+    test('trocar de ferramenta descarta o primeiro clique', () {
+      final c = makeController()..setTool(Tool.rect);
+      c.clickAt(const Vec2(0, 0));
+      c.setTool(Tool.circle);
+      expect(c.hasPending, isFalse);
+    });
+  });
+
   group('arco', () {
     test('três cliques criam o arco e a ferramenta continua ativa', () {
       final c = makeController()..setTool(Tool.arc);

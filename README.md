@@ -124,7 +124,7 @@ test/                     unidades, geometria, comandos, ferramentas, editor, bi
 
 | Ação | Celular / tablet | Desktop |
 | --- | --- | --- |
-| Desenhar | um dedo ou caneta | arrastar com o mouse |
+| Desenhar | toques nos pontos, ou arrastar com um dedo ou caneta | cliques nos pontos, ou arrastar com o mouse |
 | Selecionar | toque | clique; Shift/Ctrl + clique soma ou tira |
 | Seleção por caixa | arrastar numa área vazia | idem: da esquerda para a direita pega o que está inteiro dentro; da direita para a esquerda pega também o que toca |
 | Excluir a seleção | lixeira na barra do topo | Delete, Backspace ou a lixeira na barra do topo |
@@ -154,6 +154,11 @@ página **Comandos** da tela inicial (também em `?` na barra).
 
 ### Ferramentas por cliques
 
+- **Linha (L):** cada clique cria um ponto e a linha continua do último, até Enter, Esc ou outro
+  clique no último ponto. Cada trecho é uma linha separada; Ctrl+Z desfaz o último trecho e volta
+  ao ponto anterior.
+- **Retângulo (R) e Círculo (C):** um clique começa (canto ou centro) e outro termina. Nas três,
+  arrastar também desenha.
 - **Arco (A):** 3 pontos (início, ponto por onde passa, fim) ou, com `arc c`, centro, início e fim.
 - **Polilinha (P):** cada clique é um vértice; Enter ou duplo clique conclui, **C** fecha,
   Backspace volta um vértice. Com ela selecionada, arraste os pontos médios para criar vértices e

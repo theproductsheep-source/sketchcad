@@ -98,7 +98,7 @@ void main() {
     test('DXF R12 tem seções, entidades e termina com EOF', () {
       final dxf = buildDxf(ctx(sample(), const ExportOptions()));
       final lines = const LineSplitter().convert(dxf).map((e) => e.trim()).toList();
-      expect(lines.take(2).toList(), ['0', 'SECTION']);
+      expect(lines.take(4).toList(), ['999', 'SketchCAD units=mm', '0', 'SECTION']);
       expect(lines.last, 'EOF');
       for (final e in ['LINE', 'CIRCLE', 'ARC', 'POLYLINE', 'VERTEX', 'SEQEND', 'TEXT']) {
         expect(lines, contains(e), reason: e);

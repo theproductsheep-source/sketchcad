@@ -13,7 +13,8 @@ import 'editor_controller.dart';
 enum _GestureMode { none, draw, move, handle, marquee, navigate, place, perspective }
 
 /// Área de desenho com os gestos do app:
-/// - um dedo, caneta ou mouse: desenha, seleciona, arrasta objetos e alças;
+/// - um dedo, caneta ou mouse: desenha (por cliques ou arrastando), seleciona,
+///   arrasta objetos e alças;
 /// - arrastar numa área vazia (ferramenta Seleção): caixa de seleção;
 /// - dois dedos: zoom e deslocamento da vista;
 /// - roda do mouse: zoom no ponto do cursor;
@@ -43,6 +44,9 @@ class _CadCanvasState extends State<CadCanvas> {
   bool _overHandle = false;
   bool _brushing = false;
   Offset _lastFocal = Offset.zero;
+
+  /// Arrasto menor que isto (px) ao desenhar é um clique com a mão tremida.
+  static const _clickSlop = 6.0;
 
   bool get _additive {
     final k = HardwareKeyboard.instance;
@@ -169,7 +173,8 @@ class _CadCanvasState extends State<CadCanvas> {
           _c.updateMarquee(_c.toWorld(focal));
           _mode = _GestureMode.marquee;
         }
-      case Tool.line || Tool.rect || Tool.circle:
+      case Tool.line || Tool.rect || Tool.circle when !_c.hasPending:
+        _lastFocal = focal;
         _c.startDraw(world);
         _c.updateDraw(_c.toWorld(focal));
         _mode = _GestureMode.draw;
@@ -180,7 +185,10 @@ class _CadCanvasState extends State<CadCanvas> {
         _c.startMarquee(world, additive: true);
         _c.updateMarquee(_c.toWorld(focal));
         _mode = _GestureMode.marquee;
-      case Tool.arc ||
+      case Tool.line ||
+            Tool.rect ||
+            Tool.circle ||
+            Tool.arc ||
             Tool.polyline ||
             Tool.offset ||
             Tool.dim ||
@@ -237,7 +245,8 @@ class _CadCanvasState extends State<CadCanvas> {
 
     switch (_mode) {
       case _GestureMode.draw:
-        _c.updateDraw(_c.toWorld(details.localFocalPoint));
+        _lastFocal = details.localFocalPoint;
+        _c.updateDraw(_c.toWorld(_lastFocal));
       case _GestureMode.move:
         final d = details.focalPointDelta;
         _c.moveSelected(Vec2(d.dx / _c.scale, d.dy / _c.scale));
@@ -265,7 +274,13 @@ class _CadCanvasState extends State<CadCanvas> {
   void _onScaleEnd(ScaleEndDetails details) {
     switch (_mode) {
       case _GestureMode.draw:
-        _c.endDraw();
+        final down = _downPos ?? _lastFocal;
+        if ((_lastFocal - down).distance < _clickSlop) {
+          _c.cancelDraw();
+          _c.clickAt(_c.toWorld(down));
+        } else {
+          _c.endDraw();
+        }
       case _GestureMode.move || _GestureMode.handle:
         _c.endMove();
       case _GestureMode.marquee:
