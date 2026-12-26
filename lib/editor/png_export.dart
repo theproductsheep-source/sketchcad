@@ -103,7 +103,7 @@ void _paint(
     case RectShape r:
       _drawPath(
         canvas,
-        ui.Path()..addRect(ui.Rect.fromLTWH(r.origin.x, r.origin.y, r.width, r.height)),
+        ui.Path()..addPolygon([for (final p in r.corners) ui.Offset(p.x, p.y)], true),
         stroke,
         s.style.dash,
         width,

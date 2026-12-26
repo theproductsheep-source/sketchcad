@@ -197,10 +197,19 @@ class _EditorPageState extends State<EditorPage> {
       }
     }
 
-    // Enter abre a barra de comandos.
+    // Enter abre a barra de comandos (ou confirma a seleção da modificação).
     if (_isEnter(combo.key) && !combo.ctrl && !combo.alt && !combo.shift) {
-      if (event is KeyDownEvent) controller.openCommandBar();
+      if (event is KeyDownEvent && !controller.confirmTransformPick()) controller.openCommandBar();
       return true;
+    }
+
+    // Digitar um número durante a modificação abre a barra já com ele.
+    if (controller.tool.isTransform && !combo.ctrl && !combo.alt && event is KeyDownEvent) {
+      final ch = event.character;
+      if (ch != null && RegExp(r'^[\d\-,.]$').hasMatch(ch) && !controller.transformPicking) {
+        controller.openCommandBar(seed: ch);
+        return true;
+      }
     }
 
     final action = settings.shortcuts.actionFor(combo);
@@ -242,6 +251,22 @@ class _EditorPageState extends State<EditorPage> {
         c.setTool(Tool.circle);
       case AppAction.toolPan:
         c.setTool(Tool.pan);
+      case AppAction.toolMove:
+        c.setTool(Tool.move);
+      case AppAction.toolCopy:
+        c.setTool(Tool.copy);
+      case AppAction.toolRotate:
+        c.setTool(Tool.rotate);
+      case AppAction.toolMirror:
+        c.setTool(Tool.mirror);
+      case AppAction.toolScale:
+        c.setTool(Tool.scale);
+      case AppAction.copyClipboard:
+        c.copySelection();
+      case AppAction.paste:
+        c.startPaste();
+      case AppAction.duplicate:
+        c.duplicateSelection();
       case AppAction.undo:
         c.undo();
       case AppAction.redo:

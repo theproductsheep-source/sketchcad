@@ -115,19 +115,24 @@ List<GeometryField> geometryFields(
             main: true, wide: true),
       ];
     case RectShape rect:
-      RectShape copy({Vec2? origin, double? width, double? height}) => RectShape(
-            id: rect.id,
-            layer: rect.layer,
-            style: rect.style,
-            origin: origin ?? rect.origin,
-            width: width ?? rect.width,
-            height: height ?? rect.height,
-          );
+      RectShape copy({Vec2? origin, double? width, double? height}) =>
+          rect.copyRect(origin: origin, width: width, height: height);
+      // Mudar o ângulo gira o retângulo em torno do próprio centro.
+      RectShape turn(double deg) {
+        final a = deg * math.pi / 180;
+        final c = rect.center;
+        return rect.copyRect(
+          origin: c - rotateVec(Vec2(rect.width / 2, rect.height / 2), a),
+          angle: a,
+        );
+      }
+
       return [
         length('x', 'X', rect.origin.x, (v) => copy(origin: Vec2(v, rect.origin.y))),
         length('y', 'Y', rect.origin.y, (v) => copy(origin: Vec2(rect.origin.x, v))),
         length('w', l.width, rect.width, (v) => copy(width: math.max(v, 0.0)), main: true),
         length('h', l.height, rect.height, (v) => copy(height: math.max(v, 0.0)), main: true),
+        angle('rot', l.angle, rect.angleDegrees, turn, main: true, wide: true),
       ];
     case CircleShape circle:
       CircleShape copy({Vec2? center, double? radius}) => CircleShape(

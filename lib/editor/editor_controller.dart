@@ -22,13 +22,31 @@ enum Tool {
   offset,
   dim,
   perspective,
-  pan;
+  pan,
+  move,
+  copy,
+  rotate,
+  mirror,
+  scale,
+
+  /// Colar o que foi copiado (Ctrl+V): o colado acompanha o cursor até o clique.
+  paste;
 
   /// Ferramentas que desenham arrastando (pressionar, arrastar, soltar).
   bool get isDrawing => this == line || this == rect || this == circle;
 
+  /// Ferramentas que modificam a seleção a partir de um ponto base.
+  bool get isTransform =>
+      this == move || this == copy || this == rotate || this == mirror || this == scale;
+
   /// Ferramentas que funcionam por cliques sucessivos.
-  bool get isClickTool => this == arc || this == polyline || this == offset || this == dim;
+  bool get isClickTool =>
+      this == arc ||
+      this == polyline ||
+      this == offset ||
+      this == dim ||
+      isTransform ||
+      this == paste;
 
   /// Ferramentas que mostram o indicador de captura.
   bool get usesSnap => isDrawing || isClickTool;
@@ -45,6 +63,9 @@ enum Notice {
   dimParallel,
   arcCollinear,
   polylineTooShort,
+  nothingSelected,
+  badValue,
+  copied,
 }
 
 /// O que a ferramenta por cliques espera do usuário agora.
@@ -67,6 +88,14 @@ enum ToolHint {
   dimPickLine1,
   dimPickLine2,
   dimPlaceArc,
+  xfPick,
+  xfBase,
+  xfMoveTo,
+  xfRotate,
+  xfScale,
+  xfMirrorFrom,
+  xfMirrorTo,
+  pastePlace,
 }
 
 enum CommandResult { ok, empty, unknown }
@@ -222,6 +251,18 @@ class EditorController extends ChangeNotifier {
   String? _dragTailId;
   Set<String> _snapExclude = const {};
 
+  // Mover, copiar, girar, espelhar e escalar.
+  Vec2? _xfBase;
+  bool _xfPicking = false;
+  String? _xfPendingValue;
+  List<Shape> _clipboard = const [];
+
+  /// Mantém o original e cria uma cópia transformada (opção "cópia").
+  bool keepOriginal = false;
+
+  /// Prévia da modificação em andamento (a seleção já transformada).
+  List<Shape> transformPreview = const [];
+
   // Caixa de seleção.
   Vec2? _marqueeStart;
   Vec2? _marqueeEnd;
@@ -370,6 +411,11 @@ class EditorController extends ChangeNotifier {
     _tool = tool;
     _clearDraft();
     notice = null;
+    if (tool.isTransform) {
+      // Sem nada selecionado, a ferramenta pede a seleção primeiro.
+      _xfPicking = _selection.isEmpty;
+      keepOriginal = tool == Tool.mirror;
+    }
     if (tool == Tool.perspective) {
       showPerspective();
       return;
@@ -682,6 +728,13 @@ class EditorController extends ChangeNotifier {
       snapHit = null;
       snapKind = null;
       _updatePreview();
+    } else if (_tool.isTransform && _xfPicking) {
+      cursor = world;
+      snapHit = null;
+      snapKind = null;
+    } else if (_tool.isTransform || _tool == Tool.paste) {
+      cursor = snapPoint(world, from: _xfBase);
+      _updatePreview();
     } else if (_tool.usesSnap) {
       cursor = snapPoint(world, from: _pts.isEmpty ? null : _pts.last);
       _updatePreview();
@@ -788,6 +841,9 @@ class EditorController extends ChangeNotifier {
     _clickB = null;
     _lastClickAt = null;
     offsetError = null;
+    _xfBase = null;
+    _xfPendingValue = null;
+    transformPreview = const [];
     if (_tool.isClickTool) draft = null;
   }
 
@@ -819,7 +875,12 @@ class EditorController extends ChangeNotifier {
 
   /// Há uma operação por cliques começada e ainda não concluída.
   bool get hasPending =>
-      _pts.isNotEmpty || _pickShape != null || _segA != null || _segB != null;
+      _pts.isNotEmpty ||
+      _pickShape != null ||
+      _segA != null ||
+      _segB != null ||
+      _xfBase != null ||
+      _tool == Tool.paste;
 
   /// A polilinha em andamento já pode ser concluída.
   bool get canFinishPolyline => _tool == Tool.polyline && _pts.length >= 2;
@@ -859,6 +920,17 @@ class EditorController extends ChangeNotifier {
             if (_segB == null) return ToolHint.dimPickLine2;
             return ToolHint.dimPlaceArc;
         }
+      case Tool.move || Tool.copy || Tool.rotate || Tool.mirror || Tool.scale:
+        if (_xfPicking) return ToolHint.xfPick;
+        if (_xfBase == null) return _tool == Tool.mirror ? ToolHint.xfMirrorFrom : ToolHint.xfBase;
+        return switch (_tool) {
+          Tool.rotate => ToolHint.xfRotate,
+          Tool.scale => ToolHint.xfScale,
+          Tool.mirror => ToolHint.xfMirrorTo,
+          _ => ToolHint.xfMoveTo,
+        };
+      case Tool.paste:
+        return ToolHint.pastePlace;
       default:
         return ToolHint.none;
     }
@@ -874,10 +946,12 @@ class EditorController extends ChangeNotifier {
   bool cancelPending() {
     final had = hasPending || notice != null;
     final hadPending = hasPending;
+    final keepSelection = _tool.isTransform || _tool == Tool.paste;
+    if (_tool == Tool.paste) _tool = Tool.select;
     _clearPending();
     draft = null;
     notice = null;
-    if (hadPending) _selection = {};
+    if (hadPending && !keepSelection) _selection = {};
     if (had) notifyListeners();
     return hadPending;
   }
@@ -895,6 +969,10 @@ class EditorController extends ChangeNotifier {
         _clickOffset(world);
       case Tool.dim:
         _clickDim(world);
+      case Tool.move || Tool.copy || Tool.rotate || Tool.mirror || Tool.scale:
+        _clickTransform(world);
+      case Tool.paste:
+        _placePaste(snapPoint(world));
       default:
         break;
     }
@@ -1145,6 +1223,10 @@ class EditorController extends ChangeNotifier {
   void _updatePreview() {
     final p = cursor;
     if (p == null || !_tool.isClickTool) return;
+    if (_tool.isTransform || _tool == Tool.paste) {
+      _updateTransformPreview(p);
+      return;
+    }
     draft = switch (_tool) {
       Tool.arc => _arcPreview(p),
       Tool.polyline => _pts.isEmpty
@@ -1222,8 +1304,12 @@ class EditorController extends ChangeNotifier {
 
   // ------------------------------------------------- barra de comandos
 
-  void openCommandBar() {
+  /// Texto para começar a barra de comandos (o número que abriu a barra).
+  String? commandBarSeed;
+
+  void openCommandBar({String? seed}) {
     commandBarOpen = true;
+    commandBarSeed = seed;
     notifyListeners();
   }
 
@@ -1235,6 +1321,7 @@ class EditorController extends ChangeNotifier {
   /// Executa o texto digitado na barra de comandos.
   CommandResult runCommand(String input) {
     if (input.trim().isEmpty) return CommandResult.empty;
+    if (_tool.isTransform && applyTransformValue(input)) return CommandResult.ok;
     final cmd = parseCommand(input);
     if (cmd == null) {
       _notice(Notice.unknownCommand, input.trim().split(RegExp(r'\s+')).first);
@@ -1271,6 +1358,20 @@ class EditorController extends ChangeNotifier {
         setArcByCenter(byCenter);
       case CommandId.polyline:
         setTool(Tool.polyline);
+      case CommandId.move:
+        _startTransform(Tool.move, cmd.args);
+      case CommandId.copy:
+        _startTransform(Tool.copy, cmd.args);
+      case CommandId.rotate:
+        _startTransform(Tool.rotate, cmd.args);
+      case CommandId.mirror:
+        _startTransform(Tool.mirror, cmd.args);
+      case CommandId.scale:
+        _startTransform(Tool.scale, cmd.args);
+      case CommandId.paste:
+        startPaste();
+      case CommandId.duplicate:
+        duplicateSelection();
       case CommandId.brush:
         if (cmd.args.isNotEmpty) {
           final value = double.tryParse(cmd.args.first.replaceAll(',', '.'));
@@ -1347,6 +1448,273 @@ class EditorController extends ChangeNotifier {
         onHelp?.call();
     }
     return CommandResult.ok;
+  }
+
+  // ------------------------------------------------- mover, girar, copiar
+
+  /// A ferramenta de modificação está esperando a seleção (toque nos
+  /// objetos ou janela, depois Enter).
+  bool get transformPicking => _tool.isTransform && _xfPicking;
+
+  /// Ponto base da modificação, depois do primeiro clique.
+  Vec2? get transformBase => _xfBase;
+
+  /// Valor digitado antes do ponto base ("rotate 45"), aplicado no clique.
+  String? get pendingTransformValue => _xfPendingValue;
+
+  /// A modificação espera um valor digitado (distância, ângulo, fator).
+  bool get awaitsTransformValue => _tool.isTransform && !_xfPicking && _xfBase != null;
+
+  /// Quantos objetos estão na área de transferência.
+  int get clipboardCount => _clipboard.length;
+
+  /// A cópia fica no lugar e o original também (opção "Manter original").
+  bool get keepsOriginal => _tool == Tool.copy || keepOriginal;
+
+  void toggleKeepOriginal() {
+    keepOriginal = !keepOriginal;
+    _updatePreview();
+    notifyListeners();
+  }
+
+  /// Enter na fase de seleção: segue para o ponto base.
+  bool confirmTransformPick() {
+    if (!transformPicking) return false;
+    if (_selection.isEmpty) {
+      _notice(Notice.nothingSelected);
+      return true;
+    }
+    _xfPicking = false;
+    notice = null;
+    notifyListeners();
+    return true;
+  }
+
+  void _clickTransform(Vec2 world) {
+    if (_xfPicking) {
+      final hit = hitAt(world);
+      if (hit != null) toggleSelect(hit.id);
+      return;
+    }
+    if (_selection.isEmpty) {
+      _xfPicking = true;
+      return;
+    }
+    final base = _xfBase;
+    if (base == null) {
+      final p = snapPoint(world);
+      _xfBase = p;
+      cursor = p;
+      final pending = _xfPendingValue;
+      _xfPendingValue = null;
+      if (pending != null) applyTransformValue(pending);
+      return;
+    }
+    final t = _cursorTransform(base, snapPoint(world, from: base));
+    if (t != null) _commitTransform(t);
+  }
+
+  /// Transformação pelo cursor: deslocamento, ângulo do cursor, distância
+  /// (1 m = 1x) ou eixo do espelho.
+  Transform2D? _cursorTransform(Vec2 base, Vec2 p) {
+    switch (_tool) {
+      case Tool.move || Tool.copy:
+        return Transform2D.translate(p - base);
+      case Tool.rotate:
+        if (p.distanceTo(base) < 1e-9) return null;
+        return Transform2D.rotate(base, angleOf(base, p));
+      case Tool.scale:
+        final k = p.distanceTo(base) / 1000;
+        return k > 0.01 ? Transform2D.scaleAbout(base, k) : null;
+      case Tool.mirror:
+        if (p.distanceTo(base) < 1e-6) return null;
+        return Transform2D.mirror(base, p);
+      default:
+        return null;
+    }
+  }
+
+  Shape _cloneShape(Shape s, Transform2D? t) {
+    final moved = t == null ? s : s.transformed(t);
+    return Shape.fromJson({...moved.toJson(), 'id': newId()});
+  }
+
+  /// "rotate 45": escolhe a ferramenta e guarda o valor para depois do
+  /// ponto base.
+  void _startTransform(Tool tool, List<String> args) {
+    if (_tool == tool) _clearPending();
+    setTool(tool);
+    if (args.isNotEmpty) {
+      final v = args.join(' ');
+      if (_isTransformValue(v)) {
+        _xfPendingValue = v;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Aplica [t] à seleção, movendo os objetos ou criando cópias.
+  void _commitTransform(Transform2D t) {
+    final shapes = selectedShapes;
+    if (shapes.isEmpty) return;
+    _pushUndo();
+    if (keepsOriginal) {
+      final out = [for (final s in shapes) _cloneShape(s, t)];
+      document.shapes = [...document.shapes, ...out];
+      // Na cópia repetida a seleção fica nos originais, para a próxima cópia.
+      if (_tool != Tool.copy && _tool != Tool.mirror) _selection = {for (final s in out) s.id};
+    } else {
+      document.shapes = [
+        for (final s in document.shapes) _selection.contains(s.id) ? s.transformed(t) : s,
+      ];
+    }
+    if (_tool == Tool.copy) {
+      // Copiar repete até o Esc, a partir do mesmo ponto base.
+      _updatePreview();
+    } else {
+      _xfBase = null;
+      transformPreview = const [];
+      _tool = Tool.select;
+      draft = null;
+    }
+    _vertexIndex = null;
+    _changed();
+  }
+
+  /// Valor digitado durante a modificação: "1500" (distância na direção do
+  /// cursor), "500,-200" ou "500;-200" (deslocamento, Y para cima), "45"
+  /// (graus, anti-horário), "2" (fator). Falso se não for um valor.
+  bool applyTransformValue(String text) {
+    final v = text.trim();
+    if (v.isEmpty || !_tool.isTransform) return false;
+    if (_xfPicking || _xfBase == null) {
+      if (!_isTransformValue(v)) return false;
+      _xfPendingValue = v;
+      notifyListeners();
+      return true;
+    }
+    final base = _xfBase!;
+    final unit = document.unit;
+    Transform2D? t;
+    switch (_tool) {
+      case Tool.move || Tool.copy:
+        final pair = _parsePair(v);
+        if (pair != null) {
+          t = Transform2D.translate(Vec2(unit.toMm(pair.$1), -unit.toMm(pair.$2)));
+        } else {
+          final d = LengthUnit.parseNumber(v);
+          if (d == null) break;
+          final c = cursor;
+          final dir = c == null || c.distanceTo(base) < 1e-9 ? 0.0 : angleOf(base, c);
+          t = Transform2D.translate(pointOnCircle(Vec2(0, 0), unit.toMm(d), dir));
+        }
+      case Tool.rotate:
+        final deg = LengthUnit.parseNumber(v);
+        if (deg != null) t = Transform2D.rotate(base, deg * math.pi / 180);
+      case Tool.scale:
+        final k = LengthUnit.parseNumber(v);
+        if (k != null && k > 0) t = Transform2D.scaleAbout(base, k);
+      case Tool.mirror:
+        final deg = LengthUnit.parseNumber(v);
+        if (deg != null) {
+          t = Transform2D.mirror(base, pointOnCircle(base, 1000, deg * math.pi / 180));
+        }
+      default:
+        break;
+    }
+    if (t == null) {
+      _notice(Notice.badValue, v);
+      return true;
+    }
+    _commitTransform(t);
+    return true;
+  }
+
+  static final _pairSemi = RegExp(r'^(-?\d+(?:[.,]\d+)?)\s*;\s*(-?\d+(?:[.,]\d+)?)$');
+  static final _pairComma = RegExp(r'^(-?\d+)\s*,\s*(-\d+(?:\.\d+)?|\d{3,}(?:\.\d+)?)$');
+  static final _pairSpace = RegExp(r'^(-?\d+(?:[.,]\d+)?)\s+(-?\d+(?:[.,]\d+)?)$');
+
+  static (double, double)? _parsePair(String v) {
+    final m = _pairSemi.firstMatch(v) ?? _pairComma.firstMatch(v) ?? _pairSpace.firstMatch(v);
+    if (m == null) return null;
+    final a = LengthUnit.parseNumber(m.group(1)!);
+    final b = LengthUnit.parseNumber(m.group(2)!);
+    return a == null || b == null ? null : (a, b);
+  }
+
+  static bool _isTransformValue(String v) =>
+      _parsePair(v) != null || LengthUnit.parseNumber(v) != null;
+
+  void _updateTransformPreview(Vec2 p) {
+    draft = null;
+    if (_tool == Tool.paste) {
+      transformPreview = [for (final s in _clipboard) s.transformed(_pasteTransform(p))];
+      return;
+    }
+    final base = _xfBase;
+    final t = base == null ? null : _cursorTransform(base, p);
+    transformPreview = t == null ? const [] : [for (final s in selectedShapes) s.transformed(t)];
+  }
+
+  // Área de transferência.
+
+  /// Ctrl+C: guarda uma cópia da seleção.
+  void copySelection() {
+    final shapes = selectedShapes;
+    if (shapes.isEmpty) return;
+    _clipboard = shapes;
+    _notice(Notice.copied, '${shapes.length}');
+  }
+
+  BBox? _boundsOf(List<Shape> shapes) {
+    BBox? box;
+    for (final s in shapes) {
+      box = box == null ? s.bounds : box.union(s.bounds);
+    }
+    return box;
+  }
+
+  Transform2D _pasteTransform(Vec2 at) {
+    final box = _boundsOf(_clipboard);
+    return Transform2D.translate(box == null ? const Vec2(0, 0) : at - box.center);
+  }
+
+  /// Ctrl+V: o colado acompanha o cursor até o clique.
+  void startPaste() {
+    if (_clipboard.isEmpty) return;
+    _clearPending();
+    _tool = Tool.paste;
+    notice = null;
+    final at = cursor ?? _boundsOf(_clipboard)!.center;
+    cursor = at;
+    _updateTransformPreview(at);
+    notifyListeners();
+  }
+
+  void _placePaste(Vec2 at) {
+    if (_clipboard.isEmpty) return;
+    final t = _pasteTransform(at);
+    final out = [for (final s in _clipboard) _cloneShape(s, t)];
+    _pushUndo();
+    document.shapes = [...document.shapes, ...out];
+    _selection = {for (final s in out) s.id};
+    _vertexIndex = null;
+    _tool = Tool.select;
+    transformPreview = const [];
+    _changed();
+  }
+
+  /// Ctrl+D: duplica a seleção um pouco ao lado (20 px na tela).
+  void duplicateSelection() {
+    final shapes = selectedShapes;
+    if (shapes.isEmpty) return;
+    final t = Transform2D.translate(Vec2(20 / scale, 20 / scale));
+    final out = [for (final s in shapes) _cloneShape(s, t)];
+    _pushUndo();
+    document.shapes = [...document.shapes, ...out];
+    _selection = {for (final s in out) s.id};
+    _vertexIndex = null;
+    _changed();
   }
 
   // ------------------------------------------------------------------ pincel
