@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/commands.dart';
 import '../core/document.dart';
@@ -16,12 +16,27 @@ String templateLabel(AppLocalizations l, TemplateKind t) => switch (t) {
       TemplateKind.free => l.templateFree,
     };
 
-IconData templateIcon(TemplateKind t) => switch (t) {
-      TemplateKind.blank => Icons.insert_drive_file_outlined,
-      TemplateKind.plan => Icons.home_outlined,
-      TemplateKind.part => Icons.settings_outlined,
-      TemplateKind.free => Icons.edit_outlined,
+SkIcon templateIcon(TemplateKind t) => switch (t) {
+      TemplateKind.blank => SkIcon.templateBlank,
+      TemplateKind.plan => SkIcon.templatePlan,
+      TemplateKind.part => SkIcon.templatePart,
+      TemplateKind.free => SkIcon.templateFree,
     };
+
+/// Quando o desenho mudou: "Hoje, 14:20", "Ontem, 09:05" ou "18 dez, 16:42".
+String modifiedLabel(AppLocalizations l, DateTime when, String locale, {DateTime? now}) {
+  final today = now ?? DateTime.now();
+  final time = DateFormat.Hm(locale).format(when);
+  final days = DateTime.utc(today.year, today.month, today.day)
+      .difference(DateTime.utc(when.year, when.month, when.day))
+      .inDays;
+  if (days == 0) return l.todayAt(time);
+  if (days == 1) return l.yesterdayAt(time);
+  // Em inglês o mês vem antes; em pt e es, sem o "de" e sem o ponto.
+  final year = days.abs() < 300 ? '' : ' y';
+  final pattern = locale.startsWith('en') ? 'MMM d$year' : 'd MMM$year';
+  return '${DateFormat(pattern, locale).format(when).replaceAll('.', '')}, $time';
+}
 
 String areaLabel(AppLocalizations l, PageSize p) => switch (p) {
       PageSize.unlimited => l.areaUnlimited,

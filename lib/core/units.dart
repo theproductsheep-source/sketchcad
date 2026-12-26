@@ -56,6 +56,10 @@ enum LengthUnit {
     return format.format(value);
   }
 
+  /// Tira os zeros à direita da vírgula: "2500,0" vira "2500".
+  static String trimZeros(String text) =>
+      text.contains(RegExp(r'[.,]')) ? text.replaceFirst(RegExp(r'[.,]?0+$'), '') : text;
+
   /// Converte um texto digitado nesta unidade para milímetros.
   double? parse(String text, String locale) {
     final value = parseNumber(text);

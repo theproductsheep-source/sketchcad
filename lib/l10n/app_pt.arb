@@ -2,7 +2,7 @@
   "@@locale": "pt",
   "newDrawing": "Novo desenho",
   "openFile": "Abrir arquivo",
-  "openFileFormats": ".skcad, DXF, SVG",
+  "openFileFormats": ".skcad ou DXF",
   "searchDrawings": "Buscar desenhos",
   "templates": "Modelos",
   "recent": "Recentes",
@@ -411,5 +411,68 @@
   "perspLock": "Travar nas direções de fuga",
   "perspHide": "Ocultar grade",
   "perspHint": "Arraste as alças para ajustar horizonte, pontos de fuga e aresta",
-  "brushHint": "Arraste para desenhar à mão livre"
+  "brushHint": "Arraste para desenhar à mão livre",
+  "tabDraw": "Desenhar",
+  "tabModify": "Modificar",
+  "tabAnnotate": "Anotar",
+  "tabView": "Exibir",
+  "groupNavigate": "Navegar",
+  "groupShapes": "Formas",
+  "groupFree": "Livre",
+  "groupGuide": "Guia",
+  "groupQuickModify": "Modificar rápido",
+  "groupMeasure": "Medir",
+  "groupAdjust": "Ajustar",
+  "groupZoom": "Zoom",
+  "groupShow": "Mostrar",
+  "groupMeasures": "Medidas",
+  "layer": "Camada",
+  "selectTool": "Selecionar",
+  "vertexAdd": "Inserir vértice",
+  "vertexRemove": "Apagar vértice",
+  "showGrid": "Mostrar grade",
+  "snapToGrid": "Capturar na grade",
+  "leftPanel": "Painel de camadas e desenhos",
+  "rightPanel": "Painel de propriedades",
+  "drawings": "Desenhos",
+  "drawingProperties": "Propriedades do desenho",
+  "sectionObject": "Objeto",
+  "sectionGeometry": "Geometria ({unit})",
+  "@sectionGeometry": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "sectionUnitGrid": "Unidade e grade",
+  "currentColor": "Cor atual",
+  "colorAutomatic": "Automática",
+  "colorPick": "Escolher cor",
+  "widthReset": "Usar a espessura da camada",
+  "snap": "Snap",
+  "precision": "Precisão e unidade",
+  "goHome": "Tela inicial",
+  "toggleTheme": "Alternar tema claro e escuro",
+  "todayAt": "Hoje, {time}",
+  "@todayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "yesterdayAt": "Ontem, {time}",
+  "@yesterdayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "zoomLevel": "Zoom: 100% mostra o desenho inteiro",
+  "layerOptions": "Opções da camada",
+  "add": "Adicionar",
+  "remove": "Remover",
+  "mixedValues": "Vários"
 }

@@ -27,10 +27,9 @@ DimLabeler dimLabeler(LengthUnit unit, String locale) {
   return (dim) => dim.label(fmt, unit.fromMm);
 }
 
-/// Cor das cotas quando o usuário não escolheu outra.
-Color dimensionColor(CadColors colors) => colors.canvas.computeLuminance() < 0.5
-    ? const Color(0xFF3CC9A0)
-    : const Color(0xFF0E8F6E);
+/// Cores das camadas Mobiliário e Cotas enquanto o usuário não escolhe outra.
+const furnitureColor = Color(0xFF30A46C);
+const dimensionColor = Color(0xFFF76B15);
 
 /// Cor padrão de uma camada: a escolhida pelo usuário ou a do tema.
 Color layerBaseColor(CadColors colors, Layer layer) {
@@ -38,8 +37,8 @@ Color layerBaseColor(CadColors colors, Layer layer) {
   if (custom != null) return Color(custom);
   return switch (layer.builtin) {
     0 => colors.stroke,
-    1 => colors.strokeMuted,
-    2 => colors.accent,
+    1 => furnitureColor,
+    2 => dimensionColor,
     _ => colors.stroke,
   };
 }
@@ -56,7 +55,7 @@ double layerDefaultWidth(Layer layer) => switch (layer.builtin) {
 Color shapeColor(CadColors colors, SketchDocument doc, Shape shape) {
   final custom = shape.style.color;
   if (custom != null) return Color(custom);
-  if (shape is DimensionShape) return dimensionColor(colors);
+  if (shape is DimensionShape) return dimensionColor;
   return layerBaseColor(colors, doc.layers[shape.layer]);
 }
 
@@ -228,7 +227,12 @@ void paintDimension(
   final painter = TextPainter(
     text: TextSpan(
       text: labeler(dim),
-      style: TextStyle(color: paint.color, fontSize: dim.textSize, height: 1.1),
+      style: TextStyle(
+        fontFamily: uiFont,
+        color: paint.color,
+        fontSize: dim.textSize,
+        height: 1.1,
+      ),
     ),
     textDirection: TextDirection.ltr,
   )..layout();

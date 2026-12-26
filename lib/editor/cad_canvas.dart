@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/geometry.dart';
 import '../core/theme.dart';
+import '../ui/adaptive.dart';
 import 'cad_painter.dart';
 import 'editor_controller.dart';
 
@@ -291,6 +292,8 @@ class _CadCanvasState extends State<CadCanvas> {
   Widget build(BuildContext context) {
     final colors = CadColors.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
+    final touch = formFactor(context).touch;
+    _c.handleRadiusPx = touch ? 20 : 10;
     return LayoutBuilder(
       builder: (context, box) {
         _c.viewSize = box.biggest;
@@ -321,7 +324,12 @@ class _CadCanvasState extends State<CadCanvas> {
                 onScaleEnd: _onScaleEnd,
                 child: ClipRect(
                   child: CustomPaint(
-                    painter: CadPainter(controller: _c, colors: colors, locale: locale),
+                    painter: CadPainter(
+                      controller: _c,
+                      colors: colors,
+                      locale: locale,
+                      touch: touch,
+                    ),
                     child: const SizedBox.expand(),
                   ),
                 ),

@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../app.dart';
 import '../core/document.dart';
@@ -13,16 +12,17 @@ import '../core/theme.dart';
 import '../editor/editor_page.dart';
 import '../l10n/app_localizations.dart';
 import 'adaptive.dart';
+import 'commands_page.dart';
+import 'controls.dart';
 import 'dialogs.dart';
 import 'labels.dart';
-import 'commands_page.dart';
 import 'shortcuts_page.dart';
-import 'thumbnail.dart';
 import 'sk_icons.dart';
+import 'thumbnail.dart';
 
 /// Tela inicial: novo desenho, abrir arquivo, modelos e desenhos recentes.
-/// Três layouts: desktop (barra lateral), celular vertical (cabeçalho no topo)
-/// e celular horizontal (barra lateral estreita).
+/// No computador, no tablet e no celular deitado há uma barra lateral; no
+/// celular em pé, as ações ficam embaixo e os recentes em lista.
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -35,31 +35,31 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = CadColors.of(context);
+    final format = formFactor(context);
+    final main = _MainArea(
+      query: _query,
+      onQueryChanged: (v) => setState(() => _query = v),
+    );
+    if (format == FormFactor.phonePortrait) {
+      return Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [const _PhoneHeader(), Expanded(child: main), const _PhoneActions()],
+          ),
+        ),
+      );
+    }
     return Scaffold(
+      backgroundColor: c.panel,
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final formFactor = formFactorOf(box.biggest);
-            final main = _MainArea(
-              formFactor: formFactor,
-              query: _query,
-              onQueryChanged: (v) => setState(() => _query = v),
-            );
-            if (formFactor == FormFactor.phonePortrait) {
-              return Column(children: [const _PortraitHeader(), Expanded(child: main)]);
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: formFactor == FormFactor.desktop ? 232 : 200,
-                  child: const _Sidebar(),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: main),
-              ],
-            );
-          },
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(width: format.isPhone ? 208 : 232, child: const _Sidebar()),
+            const VerticalDivider(width: 1),
+            Expanded(child: ColoredBox(color: c.bg, child: main)),
+          ],
         ),
       ),
     );
@@ -123,23 +123,6 @@ Future<void> _openFile(BuildContext context) async {
   }
 }
 
-class _Logo extends StatelessWidget {
-  const _Logo();
-
-  @override
-  Widget build(BuildContext context) {
-    final c = CadColors.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.straighten, color: c.accent, size: 22),
-        const SizedBox(width: 8),
-        const Text('SketchCAD', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-      ],
-    );
-  }
-}
-
 class _Sidebar extends StatelessWidget {
   const _Sidebar();
 
@@ -147,66 +130,90 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final c = CadColors.of(context);
-    return Container(
-      color: c.panel,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const _Logo(),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: () => showNewDrawingDialog(context),
-            icon: const Icon(Icons.add),
-            label: Text(l.newDrawing),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: () => _openFile(context),
-            style: OutlinedButton.styleFrom(
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            ),
-            child: Row(
+    return LayoutBuilder(
+      // Em telas baixas (celular deitado) a barra rola em vez de cortar.
+      builder: (context, box) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: box.maxHeight),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SkIconView(SkIcon.open, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(l.openFile, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      Text(
-                        l.openFileFormats,
-                        style: TextStyle(fontSize: 11, color: c.muted),
-                      ),
-                    ],
-                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('SketchCAD', style: SkText.title),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => showNewDrawingDialog(context),
+                      child: Text(l.newDrawing),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: () => _openFile(context),
+                      child: Text(l.openFile),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(l.openFileFormats, style: SkText.label.copyWith(color: c.muted)),
+                    const SizedBox(height: 16),
+                  ],
+                ),
+                Column(
+                  children: [
+                    LinkRow(
+                      icon: SkIcon.help,
+                      label: l.help,
+                      onTap: () => showHelpDialog(context),
+                    ),
+                    LinkRow(
+                      icon: SkIcon.command,
+                      label: l.commandsOpen,
+                      onTap: () => showCommandsPage(context),
+                    ),
+                    LinkRow(
+                      icon: SkIcon.shortcuts,
+                      label: l.shortcuts,
+                      onTap: () => showShortcutsPage(context),
+                    ),
+                    LinkRow(
+                      icon: SkIcon.settings,
+                      label: l.settings,
+                      onTap: () => showSettingsDialog(context),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          const Spacer(),
-          _FooterButton(
-            icon: null,
-            label: l.help,
-            onTap: () => showHelpDialog(context),
+        ),
+      ),
+    );
+  }
+}
+
+/// Nome do app, ajuda e configurações (de onde se abrem comandos e atalhos).
+class _PhoneHeader extends StatelessWidget {
+  const _PhoneHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+      child: Row(
+        children: [
+          const Expanded(child: Text('SketchCAD', style: SkText.title)),
+          SkIconButton(
+            icon: SkIcon.help,
+            tooltip: l.help,
+            onPressed: () => showHelpDialog(context),
           ),
-          _FooterButton(
-            icon: SkIcon.command,
-            label: l.commandsOpen,
-            onTap: () => showCommandsPage(context),
-          ),
-          _FooterButton(
-            icon: SkIcon.shortcuts,
-            label: l.shortcuts,
-            onTap: () => showShortcutsPage(context),
-          ),
-          _FooterButton(
+          SkIconButton(
             icon: SkIcon.settings,
-            label: l.settings,
-            onTap: () => showSettingsDialog(context),
+            tooltip: l.settings,
+            onPressed: () => showSettingsDialog(context),
           ),
         ],
       ),
@@ -214,94 +221,29 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
-class _FooterButton extends StatelessWidget {
-  const _FooterButton({required this.icon, required this.label, required this.onTap});
-
-  final SkIcon? icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextButton.icon(
-      onPressed: onTap,
-      icon: icon == null ? const Icon(Icons.help_outline, size: 20) : SkIconView(icon!, size: 20),
-      label: Text(label),
-      style: TextButton.styleFrom(
-        alignment: Alignment.centerLeft,
-        foregroundColor: CadColors.of(context).muted,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      ),
-    );
-  }
-}
-
-class _PortraitHeader extends StatelessWidget {
-  const _PortraitHeader();
+class _PhoneActions extends StatelessWidget {
+  const _PhoneActions();
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final c = CadColors.of(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: c.panel,
-        border: Border(bottom: BorderSide(color: c.line, width: 0.5)),
+        border: Border(top: BorderSide(color: c.line)),
       ),
-      child: Column(
+      child: Row(
         children: [
-          IconButtonTheme(
-            data: IconButtonThemeData(
-              style: IconButton.styleFrom(iconSize: UiMetrics.of(context).barIcon),
-            ),
-            child: Row(
-            children: [
-              const _Logo(),
-              const Spacer(),
-              IconButton(
-                tooltip: l.help,
-                icon: const Icon(Icons.help_outline),
-                onPressed: () => showHelpDialog(context),
-              ),
-              IconButton(
-                tooltip: l.commandsOpen,
-                icon: const SkIconView(SkIcon.command),
-                onPressed: () => showCommandsPage(context),
-              ),
-              IconButton(
-                tooltip: l.shortcuts,
-                icon: const SkIconView(SkIcon.shortcuts),
-                onPressed: () => showShortcutsPage(context),
-              ),
-              IconButton(
-                tooltip: l.settings,
-                icon: const SkIconView(SkIcon.settings),
-                onPressed: () => showSettingsDialog(context),
-              ),
-            ],
-          )),
-          const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () => showNewDrawingDialog(context),
-                    icon: const Icon(Icons.add, size: 20),
-                    label: Text(l.newDrawing, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _openFile(context),
-                    icon: const SkIconView(SkIcon.open, size: 20),
-                    label: Text(l.openFile, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
-                ),
-              ],
+          Expanded(
+            child: OutlinedButton(onPressed: () => _openFile(context), child: Text(l.openFile)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton(
+              onPressed: () => showNewDrawingDialog(context),
+              child: Text(l.newDrawing),
             ),
           ),
         ],
@@ -311,13 +253,8 @@ class _PortraitHeader extends StatelessWidget {
 }
 
 class _MainArea extends StatelessWidget {
-  const _MainArea({
-    required this.formFactor,
-    required this.query,
-    required this.onQueryChanged,
-  });
+  const _MainArea({required this.query, required this.onQueryChanged});
 
-  final FormFactor formFactor;
   final String query;
   final ValueChanged<String> onQueryChanged;
 
@@ -325,44 +262,41 @@ class _MainArea extends StatelessWidget {
   Widget build(BuildContext context) {
     final library = AppScope.of(context).library;
     final l = AppLocalizations.of(context)!;
-    final pad = formFactor == FormFactor.desktop ? 20.0 : 12.0;
+    final format = formFactor(context);
+    final list = format == FormFactor.phonePortrait;
+    final pad = format.isPhone ? 16.0 : 24.0;
 
     return ListenableBuilder(
       listenable: library,
       builder: (context, _) {
         final all = library.items;
         final q = query.trim().toLowerCase();
-        final items = q.isEmpty
-            ? all
-            : all.where((i) => i.name.toLowerCase().contains(q)).toList();
+        final items =
+            q.isEmpty ? all : all.where((i) => i.name.toLowerCase().contains(q)).toList();
 
         return CustomScrollView(
           slivers: [
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(pad, pad, pad, 0),
+              padding: EdgeInsets.fromLTRB(pad, format.isPhone ? 8 : pad, pad, 0),
               sliver: SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TextField(
-                      onChanged: onQueryChanged,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: l.searchDrawings,
-                        prefixIcon: const Icon(Icons.search, size: 20),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: CadColors.of(context).line),
-                        ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: list ? double.infinity : 400),
+                      child: TextField(
+                        onChanged: onQueryChanged,
+                        decoration: searchDecoration(context, l.searchDrawings)
+                            .copyWith(fillColor: CadColors.of(context).bg),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    _SectionTitle(l.templates),
-                    const SizedBox(height: 8),
-                    const _TemplateRow(),
-                    const SizedBox(height: 16),
-                    _SectionTitle(l.recent),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 24),
+                    Text(l.templates, style: SkText.tab),
+                    const SizedBox(height: 12),
+                    const _Templates(),
+                    const SizedBox(height: 24),
+                    if (items.isNotEmpty || q.isNotEmpty) Text(l.recent, style: SkText.tab),
+                    const SizedBox(height: 12),
                   ],
                 ),
               ),
@@ -372,19 +306,75 @@ class _MainArea extends StatelessWidget {
                 hasScrollBody: false,
                 child: _EmptyState(searching: all.isNotEmpty),
               )
+            else if (list)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(pad, 0, 4, pad),
+                sliver: SliverList.builder(
+                  itemCount: items.length,
+                  itemBuilder: (_, i) => _RecentRow(item: items[i]),
+                ),
+              )
             else
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(pad, 0, pad, pad),
-                sliver: SliverGrid(
+                sliver: SliverGrid.builder(
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 220,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.05,
+                    maxCrossAxisExtent: 336,
+                    mainAxisSpacing: 16,
+                    crossAxisSpacing: 16,
+                    mainAxisExtent: 190,
                   ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, i) => _RecentCard(item: items[i]),
-                    childCount: items.length,
+                  itemCount: items.length,
+                  itemBuilder: (_, i) => _RecentCard(item: items[i]),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Os quatro modelos: numa linha só ou, sem espaço, em duas colunas.
+class _Templates extends StatelessWidget {
+  const _Templates();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final c = CadColors.of(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final columns = box.maxWidth >= 640 ? 4 : 2;
+        final gap = columns == 4 ? 16.0 : 8.0;
+        // Arredondado para baixo: uma fração a mais já quebraria a linha.
+        final width = ((box.maxWidth - gap * (columns - 1)) / columns).floorToDouble();
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final template in TemplateKind.values)
+              SizedBox(
+                width: width,
+                height: 56,
+                child: _CardSurface(
+                  onTap: () => showNewDrawingDialog(context, initial: template),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        SkIconView(templateIcon(template), color: c.stroke),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            templateLabel(l, template),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: SkText.strong,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -395,63 +385,76 @@ class _MainArea extends StatelessWidget {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
+class _CardSurface extends StatelessWidget {
+  const _CardSurface({required this.onTap, required this.child});
 
-  final String text;
+  final VoidCallback onTap;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      Text(text, style: TextStyle(fontSize: 12, color: CadColors.of(context).muted));
+  Widget build(BuildContext context) {
+    final c = CadColors.of(context);
+    return Material(
+      color: c.panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(surfaceRadius),
+        side: BorderSide(color: c.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(onTap: onTap, child: child),
+    );
+  }
 }
 
-class _TemplateRow extends StatelessWidget {
-  const _TemplateRow();
+void _openDrawing(BuildContext context, RecentItem item) => Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => EditorPage(documentId: item.id)),
+    );
+
+/// Nome, data e unidade de um desenho, com o alfinete e o botão "…".
+class _RecentInfo extends StatelessWidget {
+  const _RecentInfo({required this.item});
+
+  final RecentItem item;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final c = CadColors.of(context);
-    return SizedBox(
-      height: 72,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: TemplateKind.values.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final template = TemplateKind.values[i];
-          return SizedBox(
-            width: 108,
-            child: Material(
-              color: c.panel,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: c.line, width: 0.5),
+    final locale = AppScope.of(context).settings.localeTag;
+    final touch = formFactor(context).touch;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SkText.strong,
               ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => showNewDrawingDialog(context, initial: template),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Icon(templateIcon(template), color: c.accent, size: 20),
-                      Text(
-                        templateLabel(l, template),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
+              Text(
+                '${modifiedLabel(l, item.modified, locale)} · ${item.unit.symbol}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SkText.label.copyWith(color: c.muted),
               ),
-            ),
-          );
-        },
-      ),
+            ],
+          ),
+        ),
+        if (item.pinned) SkIconView(SkIcon.pin, size: 18, color: c.accent),
+        Builder(
+          builder: (context) => SkIconButton(
+            icon: SkIcon.more,
+            tooltip: l.moreOptions,
+            size: touch ? 44 : 32,
+            iconSize: 20,
+            onPressed: () => showItemActions(context, item),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -463,76 +466,57 @@ class _RecentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scope = AppScope.of(context);
-    final l = AppLocalizations.of(context)!;
     final c = CadColors.of(context);
-    final doc = scope.library.loadDocument(item.id);
-    final date = DateFormat.MMMd(scope.settings.localeTag).format(item.modified);
-
-    return Material(
-      color: c.panel,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: c.line, width: 0.5),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => EditorPage(documentId: item.id)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (doc != null)
-                    CustomPaint(painter: ThumbnailPainter(doc, c))
-                  else
-                    ColoredBox(color: c.canvas),
-                  if (item.pinned)
-                    Positioned(
-                      left: 6,
-                      top: 6,
-                      child: Icon(Icons.push_pin_outlined, size: 16, color: c.accent),
-                    ),
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: IconButton(
-                      tooltip: l.moreOptions,
-                      iconSize: 20,
-                      icon: const Icon(Icons.more_horiz),
-                      onPressed: () => showItemActions(context, item),
-                    ),
-                  ),
-                ],
-              ),
+    final doc = AppScope.of(context).library.loadDocument(item.id);
+    return _CardSurface(
+      onTap: () => _openDrawing(context, item),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ColoredBox(
+              color: c.canvas,
+              child: doc == null ? null : CustomPaint(painter: ThumbnailPainter(doc, c)),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                  Text(
-                    '$date · ${item.unit.symbol}',
-                    style: TextStyle(fontSize: 11, color: c.muted),
-                  ),
-                ],
-              ),
+          ),
+          const Divider(),
+          SizedBox(
+            height: 48,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 12, right: 4),
+              child: _RecentInfo(item: item),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
+}
+
+class _RecentRow extends StatelessWidget {
+  const _RecentRow({required this.item});
+
+  final RecentItem item;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(controlRadius),
+        onTap: () => _openDrawing(context, item),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              DrawingThumbnail(
+                document: AppScope.of(context).library.loadDocument(item.id),
+                width: 80,
+                height: 52,
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: _RecentInfo(item: item)),
+            ],
+          ),
+        ),
+      );
 }
 
 class _EmptyState extends StatelessWidget {
@@ -544,46 +528,31 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final c = CadColors.of(context);
-
+    final muted = SkText.body.copyWith(color: CadColors.of(context).muted);
     if (searching) {
       return Padding(
-        padding: const EdgeInsets.all(20),
-        child: Text(l.noResults, style: TextStyle(color: c.muted)),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Text(l.noResults, style: muted),
       );
     }
-
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircleAvatar(
-              radius: 28,
-              backgroundColor: c.accentTint,
-              child: Icon(Icons.straighten, color: c.accent, size: 28),
-            ),
+            const SkIconView(SkIcon.newDoc, size: 40),
             const SizedBox(height: 12),
-            Text(
-              l.emptyTitle,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 6),
+            Text(l.emptyTitle, textAlign: TextAlign.center, style: SkText.title),
+            const SizedBox(height: 4),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 280),
-              child: Text(
-                l.emptyBody,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: c.muted),
-              ),
+              child: Text(l.emptyBody, textAlign: TextAlign.center, style: muted),
             ),
             const SizedBox(height: 16),
-            FilledButton.icon(
+            FilledButton(
               onPressed: () => showNewDrawingDialog(context),
-              icon: const Icon(Icons.add),
-              label: Text(l.newDrawing),
+              child: Text(l.newDrawing),
             ),
           ],
         ),

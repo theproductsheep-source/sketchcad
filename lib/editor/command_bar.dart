@@ -1,441 +1,121 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app.dart';
 import '../core/commands.dart';
-import '../core/geometry.dart';
-import '../core/perspective.dart';
 import '../core/theme.dart';
 import '../l10n/app_localizations.dart';
+import '../ui/adaptive.dart';
+import '../ui/controls.dart';
 import '../ui/labels.dart';
+import '../ui/sk_icons.dart';
 import 'editor_controller.dart';
+import 'tool_options.dart';
 
 final List<String> _commandHistory = [];
 
-/// Camadas flutuantes sobre o canvas: dica da ferramenta (em cima) e barra de
-/// comandos (embaixo). Só ocupam o espaço dos próprios widgets.
+/// Camadas flutuantes sobre o canvas: a dica da ferramenta (em cima) e, no
+/// toque, a barra de comandos (embaixo). Só ocupam o espaço dos próprios
+/// widgets.
 class CanvasOverlays extends StatelessWidget {
-  const CanvasOverlays({
-    super.key,
-    required this.controller,
-    this.topInset = 8,
-    this.bottomInset = 10,
-  });
-
-  final EditorController controller;
-  final double topInset;
-  final double bottomInset;
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned(
-          top: topInset,
-          left: 12,
-          right: 12,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620),
-              child: ToolHintBar(controller: controller),
-            ),
-          ),
-        ),
-        Positioned(
-          left: 12,
-          right: 12,
-          bottom: bottomInset,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620),
-              child: CommandBar(controller: controller),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Dica do que fazer agora com a ferramenta ativa, avisos e os controles da
-/// ferramenta (modo do arco, concluir polilinha, distância do offset, tipo de cota).
-class ToolHintBar extends StatelessWidget {
-  const ToolHintBar({super.key, required this.controller});
+  const CanvasOverlays({super.key, required this.controller});
 
   final EditorController controller;
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
-    final c = CadColors.of(context);
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        final tool = controller.tool;
-        final notice = controller.notice;
-        final shownNotice = notice != null && notice != Notice.unknownCommand ? notice : null;
-        final hasControls = tool.isClickTool || tool == Tool.brush || tool == Tool.perspective;
-        if (!hasControls && shownNotice == null) return const SizedBox.shrink();
-
-        String? warning;
-        if (shownNotice != null) {
-          warning = noticeText(l, shownNotice, controller.noticeArg);
-        } else if (tool == Tool.offset &&
-            controller.pickedShape != null &&
-            controller.offsetError != null) {
-          warning = offsetErrorText(l, controller.offsetError!);
-        }
-
-        final controls = <Widget>[];
-        switch (tool) {
-          case Tool.arc:
-            controls
-              ..add(ChoiceChip(
-                label: Text(l.arcMode3pt),
-                selected: !controller.arcByCenter,
-                onSelected: (_) => controller.setArcByCenter(false),
-              ))
-              ..add(ChoiceChip(
-                label: Text(l.arcModeCenter),
-                selected: controller.arcByCenter,
-                onSelected: (_) => controller.setArcByCenter(true),
-              ));
-          case Tool.polyline:
-            controls
-              ..add(FilledButton.tonal(
-                onPressed: controller.canFinishPolyline ? controller.finishPolyline : null,
-                child: Text(l.polyFinish),
-              ))
-              ..add(OutlinedButton(
-                onPressed: controller.canClosePolyline
-                    ? () => controller.finishPolyline(closed: true)
-                    : null,
-                child: Text(l.polyClose),
-              ));
-          case Tool.brush:
-            controls
-              ..add(_LabeledSlider(
-                label: l.brushThickness,
-                value: controller.brushWidthPx,
-                min: 0.5,
-                max: 12,
-                text: controller.brushWidthPx.toStringAsFixed(1),
-                onChanged: controller.setBrushWidth,
-              ))
-              ..add(Text(l.brushSmoothing, style: const TextStyle(fontSize: 12)))
-              ..addAll([
-                for (var i = 0; i < 4; i++)
-                  ChoiceChip(
-                    label: Text([
-                      l.brushSmoothNone,
-                      l.brushSmoothLow,
-                      l.brushSmoothMid,
-                      l.brushSmoothHigh,
-                    ][i]),
-                    selected: controller.brushSmoothing == i,
-                    onSelected: (_) => controller.setBrushSmoothing(i),
-                  ),
-              ])
-              ..add(FilterChip(
-                label: Text(l.brushPressure),
-                selected: controller.brushPressure,
-                onSelected: (_) => controller.toggleBrushPressure(),
-              ));
-          case Tool.perspective:
-            final grid = controller.perspective;
-            if (grid != null) {
-              final two = grid.isTwoPoint;
-              controls
-                ..add(ChoiceChip(
-                  label: Text(l.perspMode1),
-                  selected: !two,
-                  onSelected: (_) => controller.setPerspectiveMode(PerspectiveMode.onePoint),
-                ))
-                ..add(ChoiceChip(
-                  label: Text(l.perspMode2),
-                  selected: two,
-                  onSelected: (_) => controller.setPerspectiveMode(PerspectiveMode.twoPoint),
-                ))
-                ..add(_LabeledSlider(
-                  label: l.perspDensity,
-                  value: grid.density.toDouble(),
-                  min: PerspectiveGrid.minDensity.toDouble(),
-                  max: PerspectiveGrid.maxDensity.toDouble(),
-                  divisions: PerspectiveGrid.maxDensity - PerspectiveGrid.minDensity,
-                  text: '${grid.density}',
-                  onChanged: (v) => controller.updatePerspective(grid.copyWith(density: v.round())),
-                ))
-                ..add(FilterChip(
-                  label: Text(two ? l.perspLeft : l.perspFront),
-                  selected: grid.showLeft,
-                  onSelected: (v) => controller.updatePerspective(grid.copyWith(showLeft: v)),
-                ))
-                ..add(FilterChip(
-                  label: Text(two ? l.perspRight : l.perspDepth),
-                  selected: grid.showRight,
-                  onSelected: (v) => controller.updatePerspective(grid.copyWith(showRight: v)),
-                ))
-                ..add(FilterChip(
-                  label: Text(two ? l.perspFloor : l.perspRings),
-                  selected: grid.showFloor,
-                  onSelected: (v) => controller.updatePerspective(grid.copyWith(showFloor: v)),
-                ))
-                ..add(FilterChip(
-                  label: Text(l.perspHorizon),
-                  selected: grid.showHorizon,
-                  onSelected: (v) => controller.updatePerspective(grid.copyWith(showHorizon: v)),
-                ))
-                ..add(FilterChip(
-                  label: Text(l.perspSnap),
-                  selected: controller.snapPerspective,
-                  onSelected: (_) => controller.toggleSnapPerspective(),
-                ))
-                ..add(FilterChip(
-                  label: Text(l.perspLock),
-                  selected: grid.lockDirections,
-                  onSelected: (v) =>
-                      controller.updatePerspective(grid.copyWith(lockDirections: v)),
-                ))
-                ..add(OutlinedButton(
-                  onPressed: controller.hidePerspective,
-                  child: Text(l.perspHide),
-                ));
-            }
-          case Tool.offset:
-            controls.add(_DistanceField(controller: controller));
-          case Tool.dim:
-            for (final kind in DimKind.values) {
-              controls.add(ChoiceChip(
-                label: Text(dimKindLabel(l, kind)),
-                selected: controller.dimKind == kind,
-                onSelected: (_) => controller.setDimKind(kind),
-              ));
-            }
-          default:
-            break;
-        }
-
-        return Material(
-          color: c.panel,
-          elevation: 2,
-          shadowColor: Colors.black26,
-          borderRadius: BorderRadius.circular(12),
+    Widget slot(Alignment alignment, Widget child) => Positioned.fill(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (tool == Tool.brush || tool == Tool.perspective)
-                  Text(
-                    tool == Tool.brush ? l.brushHint : l.perspHint,
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
-                  ),
-                if (tool.isClickTool)
-                  Text(
-                    hintText(l, controller.hint),
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
-                  ),
-                if (warning != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.warning_amber_rounded, size: 16, color: Color(0xFFB26A00)),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            warning,
-                            style: const TextStyle(fontSize: 12, color: Color(0xFFB26A00)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (controls.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: controls,
-                    ),
-                  ),
-              ],
+            padding: const EdgeInsets.all(12),
+            child: Align(
+              alignment: alignment,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: child,
+              ),
             ),
           ),
         );
-      },
-    );
-  }
-}
-
-/// Controle deslizante com rótulo e valor, para a barra de dicas.
-class _LabeledSlider extends StatelessWidget {
-  const _LabeledSlider({
-    required this.label,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.text,
-    required this.onChanged,
-    this.divisions,
-  });
-
-  final String label;
-  final double value;
-  final double min;
-  final double max;
-  final int? divisions;
-  final String text;
-  final ValueChanged<double> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Stack(
       children: [
-        Text(label, style: const TextStyle(fontSize: 12)),
-        SizedBox(
-          width: 130,
-          child: Slider(
-            value: value.clamp(min, max).toDouble(),
-            min: min,
-            max: max,
-            divisions: divisions,
-            onChanged: onChanged,
+        slot(Alignment.topCenter, ToolHintCard(controller: controller)),
+        if (formFactor(context).touch)
+          slot(
+            Alignment.bottomCenter,
+            ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) => controller.commandBarOpen
+                  ? CommandLine(controller: controller, floating: true)
+                  : const SizedBox.shrink(),
+            ),
           ),
-        ),
-        SizedBox(width: 28, child: Text(text, style: const TextStyle(fontSize: 12))),
       ],
     );
   }
 }
 
-String _trimNumber(String text) {
-  if (!text.contains(RegExp(r'[.,]'))) return text;
-  return text.replaceFirst(RegExp(r'[.,]?0+$'), '');
-}
-
-/// Campo da distância do offset, na unidade do desenho.
-class _DistanceField extends StatefulWidget {
-  const _DistanceField({required this.controller});
+/// Linha de comando: completa com Tab e executa com Enter.
+///
+/// No computador fica sempre visível embaixo do desenho e Enter põe o foco
+/// nela; as sugestões abrem por cima do desenho. No toque é [floating]: um
+/// cartão que aparece enquanto a barra está aberta.
+class CommandLine extends StatefulWidget {
+  const CommandLine({super.key, required this.controller, this.floating = false});
 
   final EditorController controller;
+  final bool floating;
 
   @override
-  State<_DistanceField> createState() => _DistanceFieldState();
+  State<CommandLine> createState() => _CommandLineState();
 }
 
-class _DistanceFieldState extends State<_DistanceField> {
+class _CommandLineState extends State<CommandLine> {
   final TextEditingController _text = TextEditingController();
   final FocusNode _focus = FocusNode();
-  bool _initialized = false;
-
-  EditorController get _c => widget.controller;
-
-  String get _locale => Localizations.localeOf(context).toLanguageTag();
-
-  String _format() => _trimNumber(_c.document.unit.formatPlain(_c.offsetDistanceMm, _locale));
-
-  void _sync() {
-    if (!mounted || _focus.hasFocus) return;
-    final text = _format();
-    if (_text.text != text) _text.text = text;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addListener(_sync);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_initialized) {
-      _initialized = true;
-      _text.text = _format();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.removeListener(_sync);
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
-    final unit = _c.document.unit;
-    return SizedBox(
-      width: 190,
-      child: TextField(
-        controller: _text,
-        focusNode: _focus,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        style: const TextStyle(fontSize: 13),
-        decoration: InputDecoration(
-          isDense: true,
-          labelText: l.offsetDistance,
-          suffixText: unit.symbol,
-          border: const OutlineInputBorder(),
-        ),
-        onChanged: (value) {
-          final mm = unit.parse(value, _locale);
-          if (mm != null && mm > 0) _c.setOffsetDistance(mm);
-        },
-        onSubmitted: (_) => _focus.unfocus(),
-        onTapOutside: (_) => _focus.unfocus(),
-      ),
-    );
-  }
-}
-
-/// Barra de comandos: abre com Enter, completa com Tab e executa com Enter.
-class CommandBar extends StatelessWidget {
-  const CommandBar({super.key, required this.controller});
-
-  final EditorController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) => controller.commandBarOpen
-          ? _CommandPanel(controller: controller)
-          : const SizedBox.shrink(),
-    );
-  }
-}
-
-class _CommandPanel extends StatefulWidget {
-  const _CommandPanel({required this.controller});
-
-  final EditorController controller;
-
-  @override
-  State<_CommandPanel> createState() => _CommandPanelState();
-}
-
-class _CommandPanelState extends State<_CommandPanel> {
-  final TextEditingController _text = TextEditingController();
-  final FocusNode _focus = FocusNode();
+  final OverlayPortalController _portal = OverlayPortalController();
+  final LayerLink _link = LayerLink();
   int _historyPos = -1;
 
   EditorController get _c => widget.controller;
 
   @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocus);
+    if (!widget.floating) {
+      _portal.show();
+      _c.addListener(_onController);
+    }
+  }
+
+  @override
   void dispose() {
+    _c.removeListener(_onController);
     _text.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  void _onController() {
+    if (_c.commandBarOpen && !_focus.hasFocus) _focus.requestFocus();
+  }
+
+  void _onFocus() {
+    setState(() {});
+    if (widget.floating) return;
+    if (_focus.hasFocus) {
+      if (!_c.commandBarOpen) _c.openCommandBar();
+    } else if (_c.commandBarOpen) {
+      _c.closeCommandBar();
+    }
+  }
+
+  void _close() {
+    _historyPos = -1;
+    _text.clear();
+    if (_c.notice == Notice.unknownCommand) _c.notice = null;
+    _c.closeCommandBar();
+    _focus.unfocus();
   }
 
   void _setText(String value) {
@@ -451,6 +131,7 @@ class _CommandPanelState extends State<_CommandPanel> {
     final result = _c.runCommand(value);
     if (result == CommandResult.unknown) {
       _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
+      _focus.requestFocus();
       setState(() {});
       return;
     }
@@ -459,14 +140,14 @@ class _CommandPanelState extends State<_CommandPanel> {
       _commandHistory.add(value.trim());
       if (_commandHistory.length > 50) _commandHistory.removeAt(0);
     }
-    _c.closeCommandBar();
+    _close();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
-      _c.closeCommandBar();
+      _close();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.tab) {
@@ -492,99 +173,190 @@ class _CommandPanelState extends State<_CommandPanel> {
     return KeyEventResult.ignored;
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// Sugestões e o aviso de comando desconhecido; nulo quando não há nada.
+  Widget? _suggestions(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final c = CadColors.of(context);
-    final suggestions = suggestCommands(_text.text, limit: 5);
+    final shortcuts = AppScope.of(context).settings.shortcuts;
+    final touch = formFactor(context).touch;
+    final found = suggestCommands(_text.text, limit: touch ? 3 : 5);
     final unknown = _c.notice == Notice.unknownCommand
         ? noticeText(l, Notice.unknownCommand, _c.noticeArg)
         : null;
+    if (found.isEmpty && unknown == null) return null;
 
-    return Material(
-      color: c.panel,
-      elevation: 4,
-      shadowColor: Colors.black38,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final def in suggestions)
-              InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: () {
-                  _setText('${def.name} ');
-                  _focus.requestFocus();
-                },
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, def) in found.indexed)
+          Material(
+            color: i == 0 ? c.accentTint : Colors.transparent,
+            borderRadius: BorderRadius.circular(controlRadius),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(controlRadius),
+              canRequestFocus: false,
+              onTap: () {
+                _setText('${def.name} ');
+                _focus.requestFocus();
+              },
+              child: SizedBox(
+                height: UiMetrics.of(context).menuItem,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Row(
                     children: [
-                      SizedBox(
-                        width: 108,
-                        child: Text(
-                          def.name,
-                          style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 13,
-                            color: c.accent,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
+                      SizedBox(width: 84, child: Text(def.name, style: SkText.strong)),
                       Expanded(
                         child: Text(
                           commandDescription(l, def.id),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: c.muted),
+                          style: SkText.body.copyWith(color: i == 0 ? c.stroke : c.muted),
                         ),
                       ),
+                      if (!touch && def.shortcut != null)
+                        Text(
+                          shortcuts.bindingsOf(def.shortcut!).map((k) => k.label).join(' / '),
+                          style: SkText.label.copyWith(color: c.muted),
+                        ),
                     ],
                   ),
                 ),
               ),
-            if (suggestions.isNotEmpty) const Divider(height: 10),
-            Focus(
-              onKeyEvent: _onKey,
-              child: TextField(
-                controller: _text,
-                focusNode: _focus,
-                autofocus: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: TextInputAction.go,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  prefixIcon: Icon(Icons.chevron_right, color: c.accent),
-                  prefixIconConstraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                  hintText: l.commandBarPlaceholder,
-                  hintStyle: TextStyle(fontSize: 13, color: c.muted),
-                ),
-                onChanged: (_) {
-                  _historyPos = -1;
-                  if (_c.notice == Notice.unknownCommand) _c.notice = null;
-                  setState(() {});
-                },
-                onSubmitted: (_) => _run(),
+            ),
+          ),
+        if (unknown != null)
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              unknown,
+              style: SkText.body.copyWith(color: Theme.of(context).colorScheme.error),
+            ),
+          )
+        else if (!touch)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+            child: Text(l.commandBarKeys, style: SkText.label.copyWith(color: c.muted)),
+          ),
+      ],
+    );
+  }
+
+  /// O campo; no computador, com a instrução da ferramenta ativa na frente.
+  Widget _field(BuildContext context) {
+    final c = CadColors.of(context);
+    final l = AppLocalizations.of(context)!;
+    final hint = widget.floating ? null : toolHint(l, _c);
+    return Focus(
+      onKeyEvent: _onKey,
+      child: Row(
+        children: [
+          Text('>', style: SkText.strong.copyWith(color: c.accent)),
+          const SizedBox(width: 8),
+          if (hint != null) ...[
+            Flexible(
+              child: Text(
+                '$hint:',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SkText.strong,
               ),
             ),
-            if (unknown != null)
-              Padding(
-                padding: const EdgeInsets.only(left: 4, top: 2),
-                child: Text(unknown, style: const TextStyle(fontSize: 12, color: Color(0xFFB3261E))),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.only(left: 4, top: 2),
-                child: Text(l.commandBarKeys, style: TextStyle(fontSize: 11, color: c.muted)),
-              ),
+            const SizedBox(width: 8),
           ],
+          Expanded(
+            child: TextField(
+              controller: _text,
+              focusNode: _focus,
+              autofocus: widget.floating,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.go,
+              style: SkText.body,
+              decoration: bareDecoration(
+                hint: hint == null ? l.commandBarPlaceholder : null,
+                hintStyle: SkText.body.copyWith(color: c.muted),
+              ),
+              onChanged: (_) {
+                _historyPos = -1;
+                if (_c.notice == Notice.unknownCommand) _c.notice = null;
+                setState(() {});
+              },
+              onTapOutside: widget.floating ? null : (_) => _focus.unfocus(),
+              onSubmitted: (_) => _run(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = CadColors.of(context);
+    if (widget.floating) {
+      final suggestions = _suggestions(context);
+      return SkCard(
+        padding: const EdgeInsets.all(4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (suggestions != null) ...[
+              Flexible(child: SingleChildScrollView(child: suggestions)),
+              const Divider(height: 8),
+            ],
+            Row(
+              children: [
+                const SizedBox(width: 12),
+                Expanded(child: _field(context)),
+                SkIconButton(
+                  icon: SkIcon.close,
+                  tooltip: AppLocalizations.of(context)!.close,
+                  size: 44,
+                  onPressed: _close,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    return CompositedTransformTarget(
+      link: _link,
+      child: OverlayPortal(
+        controller: _portal,
+        overlayChildBuilder: (context) {
+          final suggestions =
+              _focus.hasFocus && _text.text.isNotEmpty ? _suggestions(context) : null;
+          if (suggestions == null) return const SizedBox.shrink();
+          return Align(
+            alignment: Alignment.topLeft,
+            child: CompositedTransformFollower(
+              link: _link,
+              followerAnchor: Alignment.bottomLeft,
+              offset: const Offset(8, -4),
+              child: SizedBox(
+                width: 440,
+                child: TextFieldTapRegion(
+                  child: SkCard(padding: const EdgeInsets.all(4), child: suggestions),
+                ),
+              ),
+            ),
+          );
+        },
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: c.panel,
+            border: Border(top: BorderSide(color: c.line)),
+          ),
+          child: ListenableBuilder(
+            listenable: _c,
+            builder: (context, _) => _field(context),
+          ),
         ),
       ),
     );

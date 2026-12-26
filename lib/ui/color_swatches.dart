@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 import '../l10n/app_localizations.dart';
+import 'adaptive.dart';
+import 'controls.dart';
+import 'sk_icons.dart';
 
 /// Cores oferecidas na paleta (ARGB).
 const swatchPalette = <int>[
@@ -51,77 +54,101 @@ class ColorSwatches extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final c = CadColors.of(context);
     final isCustom = !mixed && value != null && !swatchPalette.contains(value);
 
+    final touch = formFactor(context).touch;
     return Wrap(
-      spacing: 6,
-      runSpacing: 6,
+      spacing: touch ? 0 : 6,
+      runSpacing: touch ? 0 : 6,
       children: [
-        _Dot(
+        ColorDot(
           tooltip: autoLabel ?? l.colorAuto,
           selected: !mixed && value == null,
+          touch: touch,
+          icon: SkIcon.colorNone,
           onTap: () => onChanged(null),
-          child: Icon(Icons.format_color_reset_outlined, size: 14, color: c.muted),
         ),
         for (final color in swatchPalette)
-          _Dot(
+          ColorDot(
             tooltip: colorToHex(color),
             color: Color(color),
             selected: !mixed && value == color,
+            touch: touch,
             onTap: () => onChanged(color),
           ),
-        _Dot(
+        ColorDot(
           tooltip: l.colorCustom,
           color: isCustom ? Color(value!) : null,
           selected: isCustom,
+          touch: touch,
+          icon: isCustom ? null : SkIcon.colorCustom,
           onTap: () async {
             final picked = await showHexColorDialog(context, initial: value);
             if (picked != null) onChanged(picked);
           },
-          child: isCustom ? null : Icon(Icons.add, size: 14, color: c.muted),
         ),
       ],
     );
   }
 }
 
-class _Dot extends StatelessWidget {
-  const _Dot({
+/// Uma cor (ou um ícone) num círculo; marcado, ganha um anel de destaque.
+class ColorDot extends StatelessWidget {
+  const ColorDot({
+    super.key,
     required this.tooltip,
     required this.selected,
     required this.onTap,
     this.color,
-    this.child,
+    this.icon,
+    this.touch = false,
   });
 
   final String tooltip;
   final bool selected;
-  final VoidCallback onTap;
+
+  /// Nulo desliga.
+  final VoidCallback? onTap;
   final Color? color;
-  final Widget? child;
+  final SkIcon? icon;
+
+  /// Alvo de 44 px em volta do círculo.
+  final bool touch;
 
   @override
   Widget build(BuildContext context) {
     final c = CadColors.of(context);
+    final dot = touch ? 28.0 : 20.0;
     return Tooltip(
       message: tooltip,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Container(
-          width: 24,
-          height: 24,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color,
-            border: Border.all(
-              color: selected ? c.accent : c.line,
-              width: selected ? 2.5 : 1,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Opacity(
+            opacity: onTap == null ? 0.4 : 1,
+            child: SizedBox.square(
+              dimension: touch ? 44 : 28,
+              child: Center(
+                child: Container(
+                  width: dot,
+                  height: dot,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: color,
+                    border: Border.all(
+                      color: selected ? c.accent : c.line,
+                      width: selected ? 2 : 1,
+                    ),
+                  ),
+                  child: icon == null ? null : SkIconView(icon!, size: dot - 2),
+                ),
+              ),
             ),
           ),
-          child: child,
         ),
       ),
     );
@@ -147,22 +174,28 @@ Future<int?> showHexColorDialog(BuildContext context, {int? initial}) {
             }
           }
 
-          return AlertDialog(
-            title: Text(l.colorCustom),
-            content: TextField(
-              controller: controller,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: l.colorHex,
-                hintText: '#2F6FED',
-                errorText: error,
-              ),
-              onSubmitted: (_) => submit(),
-            ),
+          return SkDialog(
+            title: l.colorCustom,
+            width: 340,
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(l.cancel)),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(l.cancel),
+              ),
               FilledButton(onPressed: submit, child: Text(l.apply)),
             ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SkLabel(l.colorHex),
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  decoration: InputDecoration(hintText: '#2F6FED', errorText: error),
+                  onSubmitted: (_) => submit(),
+                ),
+              ],
+            ),
           );
         },
       );

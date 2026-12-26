@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../core/exporters.dart';
+import '../core/theme.dart';
 import '../core/units.dart';
 import '../l10n/app_localizations.dart';
+import 'adaptive.dart';
+import 'controls.dart';
 
 /// Diálogo "Exportar": formato e opções. Devolve as escolhas, ou nulo se
 /// o usuário cancelar.
@@ -46,107 +49,100 @@ class _ExportDialogState extends State<_ExportDialog> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final c = CadColors.of(context);
 
-    Widget label(String text) => Padding(
-          padding: const EdgeInsets.only(top: 14, bottom: 6),
-          child: Text(text, style: TextStyle(fontSize: 12, color: muted)),
+    Widget field(String label, Widget control) => Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [SkLabel(label), control],
+          ),
         );
 
     Widget check(String text, bool value, ValueChanged<bool> onChanged, {bool enabled = true}) =>
-        CheckboxListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          title: Text(text),
-          value: value,
-          onChanged: enabled ? (v) => onChanged(v ?? false) : null,
+        InkWell(
+          borderRadius: BorderRadius.circular(controlRadius),
+          onTap: enabled ? () => onChanged(!value) : null,
+          child: SizedBox(
+            height: UiMetrics.of(context).control,
+            child: Row(
+              children: [
+                Checkbox(value: value, onChanged: enabled ? (v) => onChanged(v ?? false) : null),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: SkText.body.copyWith(color: enabled ? c.stroke : c.muted),
+                  ),
+                ),
+              ],
+            ),
+          ),
         );
 
-    final isPng = o.format == ExportFormat.png;
-    final isDxf = o.format == ExportFormat.dxf;
-
-    return AlertDialog(
-      title: Text(l.exportTitle),
-      content: SizedBox(
-        width: 400,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              label(l.exportFormat),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<ExportFormat>(
-                  showSelectedIcon: false,
-                  segments: [
-                    for (final f in ExportFormat.values)
-                      ButtonSegment(value: f, label: Text(f.name.toUpperCase())),
-                  ],
-                  selected: {o.format},
-                  onSelectionChanged: (s) => setState(() => o = o.copyWith(format: s.first)),
-                ),
-              ),
-              const SizedBox(height: 8),
-              check(l.exportIncludeDims, o.includeDimensions,
-                  (v) => setState(() => o = o.copyWith(includeDimensions: v))),
-              check(l.exportKeepLayers, o.keepLayers,
-                  (v) => setState(() => o = o.copyWith(keepLayers: v))),
-              check(l.exportOnlySelection, o.onlySelection,
-                  (v) => setState(() => o = o.copyWith(onlySelection: v)),
-                  enabled: widget.hasSelection),
-              if (widget.hasPerspective)
-                check(l.exportIncludePerspective, o.includePerspective,
-                    (v) => setState(() => o = o.copyWith(includePerspective: v))),
-              if (isDxf) ...[
-                label(l.exportUnit),
-                SegmentedButton<LengthUnit>(
-                  showSelectedIcon: false,
-                  segments: [
-                    for (final u in LengthUnit.values)
-                      ButtonSegment(value: u, label: Text(u.symbol)),
-                  ],
-                  selected: {o.unit},
-                  onSelectionChanged: (s) => setState(() => o = o.copyWith(unit: s.first)),
-                ),
-              ],
-              if (isPng) ...[
-                label(l.exportPngResolution),
-                SegmentedButton<int>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 1, label: Text('1x')),
-                    ButtonSegment(value: 2, label: Text('2x')),
-                    ButtonSegment(value: 4, label: Text('4x')),
-                  ],
-                  selected: {o.pngScale},
-                  onSelectionChanged: (s) => setState(() => o = o.copyWith(pngScale: s.first)),
-                ),
-                label(l.exportBackground),
-                SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(value: false, label: Text(l.exportBackgroundWhite)),
-                    ButtonSegment(value: true, label: Text(l.exportBackgroundTransparent)),
-                  ],
-                  selected: {o.transparent},
-                  onSelectionChanged: (s) => setState(() => o = o.copyWith(transparent: s.first)),
-                ),
-              ],
-              if (o.includeDimensions && o.format != ExportFormat.png)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(l.exportDimsNote, style: TextStyle(fontSize: 12, color: muted)),
-                ),
-            ],
-          ),
-        ),
-      ),
+    return SkDialog(
+      title: l.exportTitle,
+      width: 440,
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
+        OutlinedButton(onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
         FilledButton(onPressed: () => Navigator.pop(context, o), child: Text(l.exportAction)),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SkLabel(l.exportFormat),
+          SkSegmented<ExportFormat>(
+            value: o.format,
+            options: {for (final f in ExportFormat.values) f: f.name.toUpperCase()},
+            onChanged: (v) => setState(() => o = o.copyWith(format: v)),
+          ),
+          const SizedBox(height: 12),
+          check(l.exportIncludeDims, o.includeDimensions,
+              (v) => setState(() => o = o.copyWith(includeDimensions: v))),
+          check(l.exportKeepLayers, o.keepLayers,
+              (v) => setState(() => o = o.copyWith(keepLayers: v))),
+          check(l.exportOnlySelection, o.onlySelection,
+              (v) => setState(() => o = o.copyWith(onlySelection: v)),
+              enabled: widget.hasSelection),
+          if (widget.hasPerspective)
+            check(l.exportIncludePerspective, o.includePerspective,
+                (v) => setState(() => o = o.copyWith(includePerspective: v))),
+          if (o.format == ExportFormat.dxf)
+            field(
+              l.exportUnit,
+              SkSegmented<LengthUnit>(
+                value: o.unit,
+                options: {for (final u in LengthUnit.values) u: u.symbol},
+                onChanged: (v) => setState(() => o = o.copyWith(unit: v)),
+              ),
+            ),
+          if (o.format == ExportFormat.png) ...[
+            field(
+              l.exportPngResolution,
+              SkSegmented<int>(
+                value: o.pngScale,
+                options: const {1: '1x', 2: '2x', 4: '4x'},
+                onChanged: (v) => setState(() => o = o.copyWith(pngScale: v)),
+              ),
+            ),
+            field(
+              l.exportBackground,
+              SkSegmented<bool>(
+                value: o.transparent,
+                options: {
+                  false: l.exportBackgroundWhite,
+                  true: l.exportBackgroundTransparent,
+                },
+                onChanged: (v) => setState(() => o = o.copyWith(transparent: v)),
+              ),
+            ),
+          ],
+          if (o.includeDimensions && o.format != ExportFormat.png)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Text(l.exportDimsNote, style: SkText.label.copyWith(color: c.muted)),
+            ),
+        ],
+      ),
     );
   }
 }

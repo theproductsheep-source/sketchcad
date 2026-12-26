@@ -10,12 +10,19 @@ import 'editor_controller.dart';
 
 /// Desenha grade, folha, objetos, seleção, pré-visualização e indicador de snap.
 class CadPainter extends CustomPainter {
-  CadPainter({required this.controller, required this.colors, required this.locale})
-      : super(repaint: controller);
+  CadPainter({
+    required this.controller,
+    required this.colors,
+    required this.locale,
+    this.touch = false,
+  }) : super(repaint: controller);
 
   final EditorController controller;
   final CadColors colors;
   final String locale;
+
+  /// Alças maiores e redondas, para o dedo.
+  final bool touch;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -23,7 +30,7 @@ class CadPainter extends CustomPainter {
     Offset toScreen(Vec2 p) => c.toScreen(p);
 
     canvas.drawRect(Offset.zero & size, Paint()..color = colors.canvas);
-    _paintGrid(canvas, size);
+    if (c.showGrid) _paintGrid(canvas, size);
     _paintPage(canvas);
     _paintPerspective(canvas, toScreen);
 
@@ -39,9 +46,14 @@ class CadPainter extends CustomPainter {
       drawShape(canvas, shape, toScreen, c.scale, paint, shape.style.dash, labeler: labeler);
     }
 
-    // Seleção: contorno em destaque.
+    // Seleção: contorno em destaque e, nas formas fechadas, um fundo leve.
+    final tint = Paint()..color = colors.accentTint;
     for (final shape in c.selectedShapes) {
       if (!doc.isLayerVisible(shape.layer)) continue;
+      final closed = shape is RectShape ||
+          shape is CircleShape ||
+          (shape is PolylineShape && shape.closed);
+      if (closed) canvas.drawPath(shapePath(shape, toScreen, c.scale), tint);
       drawShape(
         canvas,
         shape,
@@ -73,12 +85,18 @@ class CadPainter extends CustomPainter {
             (single is ArcShape && i == 2) ||
             (single is PolylineShape && i >= single.vertexCount) ||
             (single is DimensionShape && i == handles.length - 1 && single.isLinear);
-        if (isRound) {
-          canvas.drawCircle(center, 4.5, fill);
-          canvas.drawCircle(center, 4.5, edge);
+        final inside = vertex == i ? (Paint()..color = colors.accent) : fill;
+        if (touch || isRound) {
+          final radius = !touch
+              ? 4.5
+              : isRound
+                  ? 5.0
+                  : 7.0;
+          canvas.drawCircle(center, radius, inside);
+          canvas.drawCircle(center, radius, edge);
         } else {
-          final rect = Rect.fromCenter(center: center, width: 9, height: 9);
-          canvas.drawRect(rect, vertex == i ? (Paint()..color = colors.accent) : fill);
+          final rect = Rect.fromCenter(center: center, width: 8, height: 8);
+          canvas.drawRect(rect, inside);
           canvas.drawRect(rect, edge);
         }
       }
@@ -268,5 +286,6 @@ class CadPainter extends CustomPainter {
   bool shouldRepaint(CadPainter oldDelegate) =>
       oldDelegate.colors != colors ||
       oldDelegate.controller != controller ||
-      oldDelegate.locale != locale;
+      oldDelegate.locale != locale ||
+      oldDelegate.touch != touch;
 }

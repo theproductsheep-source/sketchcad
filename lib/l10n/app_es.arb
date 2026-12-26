@@ -2,7 +2,7 @@
   "@@locale": "es",
   "newDrawing": "Nuevo dibujo",
   "openFile": "Abrir archivo",
-  "openFileFormats": ".skcad, DXF, SVG",
+  "openFileFormats": ".skcad o DXF",
   "searchDrawings": "Buscar dibujos",
   "templates": "Plantillas",
   "recent": "Recientes",
@@ -366,5 +366,68 @@
   "perspLock": "Bloquear en las direcciones de fuga",
   "perspHide": "Ocultar cuadrícula",
   "perspHint": "Arrastre los tiradores para ajustar horizonte, puntos de fuga y arista",
-  "brushHint": "Arrastre para dibujar a mano alzada"
+  "brushHint": "Arrastre para dibujar a mano alzada",
+  "tabDraw": "Dibujar",
+  "tabModify": "Modificar",
+  "tabAnnotate": "Anotar",
+  "tabView": "Ver",
+  "groupNavigate": "Navegar",
+  "groupShapes": "Formas",
+  "groupFree": "Libre",
+  "groupGuide": "Guía",
+  "groupQuickModify": "Modificar rápido",
+  "groupMeasure": "Medir",
+  "groupAdjust": "Ajustar",
+  "groupZoom": "Zoom",
+  "groupShow": "Mostrar",
+  "groupMeasures": "Medidas",
+  "layer": "Capa",
+  "selectTool": "Seleccionar",
+  "vertexAdd": "Insertar vértice",
+  "vertexRemove": "Borrar vértice",
+  "showGrid": "Mostrar cuadrícula",
+  "snapToGrid": "Capturar en la cuadrícula",
+  "leftPanel": "Panel de capas y dibujos",
+  "rightPanel": "Panel de propiedades",
+  "drawings": "Dibujos",
+  "drawingProperties": "Propiedades del dibujo",
+  "sectionObject": "Objeto",
+  "sectionGeometry": "Geometría ({unit})",
+  "@sectionGeometry": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "sectionUnitGrid": "Unidad y cuadrícula",
+  "currentColor": "Color actual",
+  "colorAutomatic": "Automático",
+  "colorPick": "Elegir color",
+  "widthReset": "Usar el grosor de la capa",
+  "snap": "Snap",
+  "precision": "Precisión y unidad",
+  "goHome": "Pantalla inicial",
+  "toggleTheme": "Cambiar tema claro y oscuro",
+  "todayAt": "Hoy, {time}",
+  "@todayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "yesterdayAt": "Ayer, {time}",
+  "@yesterdayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "zoomLevel": "Zoom: 100% muestra todo el dibujo",
+  "layerOptions": "Opciones de la capa",
+  "add": "Añadir",
+  "remove": "Quitar",
+  "mixedValues": "Varios"
 }

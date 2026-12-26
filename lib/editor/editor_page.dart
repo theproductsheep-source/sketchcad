@@ -15,18 +15,25 @@ import '../ui/commands_page.dart';
 import '../ui/export_dialog.dart';
 import '../ui/labels.dart';
 import '../ui/shape_painting.dart';
+import '../ui/sk_icons.dart';
 import 'cad_canvas.dart';
 import 'command_bar.dart';
 import 'document_files.dart';
 import 'editor_controller.dart';
-import 'editor_widgets.dart';
+import 'left_panel.dart';
+import 'phone_layout.dart';
+import 'properties.dart';
+import 'ribbon.dart';
 import 'rulers.dart';
-import 'side_panel.dart';
+import 'status_bar.dart';
+import 'tool_actions.dart';
+import 'top_bar.dart';
 
 /// Editor de desenho. Layouts:
-/// - desktop: ferramentas à esquerda, painel fixo à direita, barra de status;
-/// - celular horizontal: ferramentas à esquerda, painel em gaveta à direita;
-/// - celular vertical: ferramentas embaixo, painel em gaveta à direita.
+/// - computador: faixa de ferramentas em cima, painéis fixos dos dois lados,
+///   linha de comando e barra de status embaixo;
+/// - tablet: a mesma faixa, com painéis que abrem por cima do desenho;
+/// - celular: ferramentas e abas embaixo (em pé) ou à esquerda (deitado).
 class EditorPage extends StatefulWidget {
   const EditorPage({super.key, required this.documentId});
 
@@ -39,11 +46,13 @@ class EditorPage extends StatefulWidget {
 class _EditorPageState extends State<EditorPage> {
   static const _saveDelay = Duration(milliseconds: 600);
 
-  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _canvasKey = GlobalKey();
   EditorController? _controller;
   LibraryController? _library;
   SettingsController? _settings;
   DocumentFiles? _files;
+  EditorTabs? _tabs;
+  EditorSheet? _sheet;
   ExportOptions _exportOptions = const ExportOptions();
   Timer? _saveTimer;
   bool _dirty = false;
@@ -67,7 +76,14 @@ class _EditorPageState extends State<EditorPage> {
         doc,
         onChanged: _scheduleSave,
         onPrefsChanged: _savePrefs,
-      )..applyPrefs(scope.settings.editorPrefs);
+      );
+      final prefs = scope.settings.editorPrefs;
+      // No toque as réguas começam escondidas, até a pessoa escolher.
+      if (!prefs.containsKey('rulers') && formFactor(context).touch) {
+        _controller!.showRulers = false;
+      }
+      _controller!.applyPrefs(prefs);
+      _tabs = EditorTabs(_controller!);
       _controller!.onHelp = () {
         if (mounted) showCommandsPage(context);
       };
@@ -260,6 +276,18 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
+  /// Troca o desenho aberto por outro da biblioteca.
+  void _openDrawing(String id) {
+    if (id == widget.documentId) return;
+    _saveNow();
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder<void>(
+        pageBuilder: (_, __, ___) => EditorPage(documentId: id),
+        transitionDuration: Duration.zero,
+      ),
+    );
+  }
+
   void _scheduleSave() {
     _files?.documentChanged();
     _dirty = true;
@@ -280,6 +308,7 @@ class _EditorPageState extends State<EditorPage> {
     HardwareKeyboard.instance.removeHandler(_onKey);
     // Não notifica ouvintes durante o descarte da árvore de widgets.
     _saveNow(notify: false);
+    _tabs?.dispose();
     _files?.dispose();
     _controller?.dispose();
     super.dispose();
@@ -291,162 +320,133 @@ class _EditorPageState extends State<EditorPage> {
     if (controller == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: const Center(child: Icon(Icons.error_outline, size: 40)),
+        body: const Center(child: SkIconView(SkIcon.warning, size: 40)),
       );
     }
 
+    final format = formFactor(context);
+    final actions = EditorActions(
+      controller: controller,
+      tabs: _tabs!,
+      files: _files!,
+      onExport: _exportDialog,
+      sheet: _sheet,
+      onSheet: (sheet) => setState(() => _sheet = _sheet == sheet ? null : sheet),
+    );
     return PopScope(
       canPop: true,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) _saveNow();
       },
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final formFactor = formFactorOf(box.biggest);
-          final isDesktop = formFactor == FormFactor.desktop;
-
-          return Scaffold(
-            key: _scaffoldKey,
-            endDrawer: isDesktop
-                ? null
-                : Drawer(
-                    width: 300,
-                    child: SafeArea(child: SidePanel(controller: controller)),
-                  ),
-            body: SafeArea(
-              child: Column(
-                children: [
-                  EditorTopBar(
-                    controller: controller,
-                    showPanelButton: !isDesktop,
-                    onPanel: () => _scaffoldKey.currentState?.openEndDrawer(),
-                    files: _files,
-                    onExport: _exportDialog,
-                  ),
-                  Expanded(child: _body(context, controller, formFactor)),
-                ],
+      child: Scaffold(
+        backgroundColor: CadColors.of(context).panel,
+        body: SafeArea(
+          child: switch (format) {
+            FormFactor.desktop => _desktop(actions),
+            FormFactor.tablet => _tablet(actions),
+            FormFactor.phonePortrait || FormFactor.phoneLandscape => PhoneEditor(
+                actions: actions,
+                canvas: _canvas(controller),
+                landscape: format == FormFactor.phoneLandscape,
               ),
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
   }
 
-  Widget _body(BuildContext context, EditorController controller, FormFactor formFactor) {
-    switch (formFactor) {
-      case FormFactor.desktop:
-        return Column(
+  /// O desenho com as réguas e as opções da ferramenta por cima. A chave mantém
+  /// o estado quando a tela gira.
+  Widget _canvas(EditorController controller) => RulerFrame(
+        key: _canvasKey,
+        controller: controller,
+        child: Stack(
           children: [
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ToolPalette(controller: controller, horizontal: false),
-                  const VerticalDivider(width: 1),
-                  Expanded(
-                    child: RulerFrame(
-                      controller: controller,
-                      child: Stack(
-                        children: [
-                          Positioned.fill(child: CadCanvas(controller: controller)),
-                          Positioned.fill(
-                            child: CanvasOverlays(
-                              controller: controller,
-                              topInset: 10,
-                              bottomInset: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+            Positioned.fill(child: CadCanvas(controller: controller)),
+            Positioned.fill(child: CanvasOverlays(controller: controller)),
+          ],
+        ),
+      );
+
+  Widget _desktop(EditorActions actions) {
+    final controller = actions.controller;
+    return Column(
+      children: [
+        EditorTopBar(actions: actions),
+        Ribbon(actions: actions),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (controller.showLeftPanel) ...[
+                  SizedBox(
+                    width: 240,
+                    child: LeftPanel(controller: controller, onOpenDrawing: _openDrawing),
                   ),
                   const VerticalDivider(width: 1),
-                  SizedBox(width: 260, child: SidePanel(controller: controller)),
                 ],
-              ),
+                Expanded(
+                  key: const ValueKey('drawing'),
+                  child: Column(
+                    children: [
+                      Expanded(child: _canvas(controller)),
+                      CommandLine(controller: controller),
+                    ],
+                  ),
+                ),
+                if (controller.showRightPanel) ...[
+                  const VerticalDivider(width: 1),
+                  SizedBox(width: 264, child: PropertiesPanel(controller: controller)),
+                ],
+              ],
             ),
-            EditorStatusBar(controller: controller),
-          ],
-        );
-      case FormFactor.phoneLandscape:
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ToolPalette(controller: controller, horizontal: false),
-            const VerticalDivider(width: 1),
-            Expanded(child: _phoneCanvas(context, controller)),
-          ],
-        );
-      case FormFactor.phonePortrait:
-        return Column(
-          children: [
-            Expanded(child: _phoneCanvas(context, controller)),
-            const Divider(height: 1),
-            ToolPalette(controller: controller, horizontal: true),
-          ],
-        );
-    }
+          ),
+        ),
+        EditorStatusBar(controller: controller),
+      ],
+    );
   }
 
-  /// Canvas com os controles flutuantes usados no celular.
-  Widget _phoneCanvas(BuildContext context, EditorController controller) {
-    final c = CadColors.of(context);
-    return RulerFrame(
-      controller: controller,
-      child: Stack(
+  Widget _tablet(EditorActions actions) {
+    final controller = actions.controller;
+    final sheet = actions.sheet;
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+    return Column(
       children: [
-        Positioned.fill(child: CadCanvas(controller: controller)),
-        Positioned.fill(
-          child: CanvasOverlays(controller: controller, topInset: 52, bottomInset: 52),
-        ),
-        Positioned(
-          top: 8,
-          left: 8,
-          right: 8,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        EditorTopBar(actions: actions),
+        Ribbon(actions: actions),
+        Expanded(
+          child: Stack(
             children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SnapChips(controller: controller),
+              Positioned.fill(child: _canvas(controller)),
+              // Camadas à esquerda; propriedades à direita ou, com o tablet em
+              // pé, numa folha embaixo.
+              if (sheet == EditorSheet.properties && portrait)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: BottomSheetSurface(
+                    maxHeightFactor: 0.4,
+                    child: sheetContent(actions, EditorSheet.properties, twoColumns: true),
+                  ),
+                )
+              else if (sheet != null)
+                Positioned(
+                  left: sheet == EditorSheet.layers ? 0 : null,
+                  right: sheet == EditorSheet.layers ? null : 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 296,
+                  child: SidePanelSurface(child: sheetContent(actions, sheet)),
                 ),
-              ),
-              const SizedBox(width: 8),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: c.panel,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: c.line, width: 0.5),
-                ),
-                child: UnitMenu(controller: controller),
-              ),
             ],
           ),
         ),
-        Positioned(
-          left: 8,
-          bottom: 8,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: c.panel,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: c.line, width: 0.5),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              child: CoordinatesLabel(controller: controller),
-            ),
-          ),
-        ),
-        Positioned(
-          right: 8,
-          bottom: 8,
-          child: ZoomControls(controller: controller, vertical: true),
-        ),
+        EditorStatusBar(controller: controller),
       ],
-      ),
     );
   }
 }

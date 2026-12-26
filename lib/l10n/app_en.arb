@@ -2,7 +2,7 @@
   "@@locale": "en",
   "newDrawing": "New drawing",
   "openFile": "Open file",
-  "openFileFormats": ".skcad, DXF, SVG",
+  "openFileFormats": ".skcad or DXF",
   "searchDrawings": "Search drawings",
   "templates": "Templates",
   "recent": "Recent",
@@ -366,5 +366,68 @@
   "perspLock": "Lock to vanishing directions",
   "perspHide": "Hide grid",
   "perspHint": "Drag the handles to adjust the horizon, vanishing points and edge",
-  "brushHint": "Drag to draw freehand"
+  "brushHint": "Drag to draw freehand",
+  "tabDraw": "Draw",
+  "tabModify": "Modify",
+  "tabAnnotate": "Annotate",
+  "tabView": "View",
+  "groupNavigate": "Navigate",
+  "groupShapes": "Shapes",
+  "groupFree": "Freehand",
+  "groupGuide": "Guide",
+  "groupQuickModify": "Quick modify",
+  "groupMeasure": "Measure",
+  "groupAdjust": "Adjust",
+  "groupZoom": "Zoom",
+  "groupShow": "Show",
+  "groupMeasures": "Measurements",
+  "layer": "Layer",
+  "selectTool": "Select",
+  "vertexAdd": "Insert vertex",
+  "vertexRemove": "Delete vertex",
+  "showGrid": "Show grid",
+  "snapToGrid": "Snap to grid",
+  "leftPanel": "Layers and drawings panel",
+  "rightPanel": "Properties panel",
+  "drawings": "Drawings",
+  "drawingProperties": "Drawing properties",
+  "sectionObject": "Object",
+  "sectionGeometry": "Geometry ({unit})",
+  "@sectionGeometry": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "sectionUnitGrid": "Unit and grid",
+  "currentColor": "Current color",
+  "colorAutomatic": "Automatic",
+  "colorPick": "Choose color",
+  "widthReset": "Use the layer width",
+  "snap": "Snap",
+  "precision": "Precision and unit",
+  "goHome": "Home",
+  "toggleTheme": "Switch light and dark theme",
+  "todayAt": "Today, {time}",
+  "@todayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "yesterdayAt": "Yesterday, {time}",
+  "@yesterdayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "zoomLevel": "Zoom: 100% shows the whole drawing",
+  "layerOptions": "Layer options",
+  "add": "Add",
+  "remove": "Remove",
+  "mixedValues": "Mixed"
 }
