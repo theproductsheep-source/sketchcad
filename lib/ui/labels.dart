@@ -104,6 +104,23 @@ String actionLabel(AppLocalizations l, AppAction a) => switch (a) {
       AppAction.toggleGrid => l.actionToggleGrid,
       AppAction.togglePoints => l.actionTogglePoints,
       AppAction.toggleOrtho => l.actionToggleOrtho,
+      AppAction.dimAligned => l.cmdDescDim,
+      AppAction.dimHorizontal => l.cmdDescDimH,
+      AppAction.dimVertical => l.cmdDescDimV,
+      AppAction.dimRadius => l.cmdDescDimR,
+      AppAction.dimDiameter => l.cmdDescDimD,
+      AppAction.dimAngular => l.cmdDescDimA,
+      AppAction.vertexInsert => l.vertexAdd,
+      AppAction.vertexRemove => l.vertexRemove,
+      AppAction.toggleShowGrid => l.actionToggleShowGrid,
+      AppAction.togglePerspective => l.actionTogglePerspective,
+      AppAction.toggleLeftPanel => l.leftPanel,
+      AppAction.toggleRightPanel => l.rightPanel,
+      AppAction.toggleEndpoint => l.cmdDescEndpoint,
+      AppAction.toggleMidpoint => l.cmdDescMidpoint,
+      AppAction.toggleCenter => l.cmdDescCenter,
+      AppAction.toggleIntersection => l.cmdDescIntersection,
+      AppAction.snapOptions => l.snapOptions,
     };
 
 String dashLabel(AppLocalizations l, LineDash d) => switch (d) {

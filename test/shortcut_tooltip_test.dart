@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sketchcad/app.dart';
+import 'package:sketchcad/core/geometry.dart';
 import 'package:sketchcad/core/shortcuts.dart';
 import 'package:sketchcad/editor/cad_canvas.dart';
+import 'package:sketchcad/editor/editor_controller.dart';
 import 'package:sketchcad/editor/ribbon.dart';
 
 import 'app_fonts.dart';
@@ -84,4 +86,67 @@ void main() {
     await openPlan(tester);
     expect(onlyName('Linha'), findsOneWidget);
   });
+
+  testWidgets('computador: os atalhos de cota, captura e exibição funcionam', (tester) async {
+    await openHome(tester, const Size(1440, 900));
+    final c = await openPlan(tester);
+
+    Future<void> press(LogicalKeyboardKey key, [LogicalKeyboardKey? modifier]) async {
+      if (modifier != null) await tester.sendKeyDownEvent(modifier);
+      await tester.sendKeyEvent(key);
+      if (modifier != null) await tester.sendKeyUpEvent(modifier);
+      await tester.pumpAndSettle();
+    }
+
+    const alt = LogicalKeyboardKey.altLeft;
+    const ctrl = LogicalKeyboardKey.controlLeft;
+    const shift = LogicalKeyboardKey.shiftLeft;
+    const digits = [
+      LogicalKeyboardKey.digit1,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.digit5,
+      LogicalKeyboardKey.digit6,
+    ];
+    for (final (i, digit) in digits.indexed) {
+      await press(digit, alt);
+      expect(c.tool, Tool.dim);
+      expect(c.dimKind, DimKind.values[i]);
+    }
+
+    final toggles = <(bool Function(), LogicalKeyboardKey, LogicalKeyboardKey?)>[
+      (() => c.snapEndpoint, LogicalKeyboardKey.keyE, alt),
+      (() => c.snapMidpoint, LogicalKeyboardKey.keyM, alt),
+      (() => c.snapCenter, LogicalKeyboardKey.keyC, alt),
+      (() => c.snapIntersection, LogicalKeyboardKey.keyI, alt),
+      (() => c.snapPointsOn, LogicalKeyboardKey.f3, null),
+      (() => c.showGrid, LogicalKeyboardKey.f7, null),
+      (() => c.perspective?.visible ?? false, LogicalKeyboardKey.keyP, alt),
+      (() => c.showLeftPanel, LogicalKeyboardKey.digit1, ctrl),
+      (() => c.showRightPanel, LogicalKeyboardKey.digit2, ctrl),
+    ];
+    for (final (value, key, modifier) in toggles) {
+      final before = value();
+      await press(key, modifier);
+      expect(value(), !before, reason: key.keyLabel);
+      await press(key, modifier);
+      expect(value(), before, reason: key.keyLabel);
+    }
+
+    c.setTool(Tool.select);
+    c.addShape(const PolylineShape(
+      id: 'poli',
+      layer: 0,
+      points: [Vec2(0, 0), Vec2(1000, 0), Vec2(1000, 500)],
+    ));
+    int vertices() => (c.selected! as PolylineShape).vertexCount;
+    await press(LogicalKeyboardKey.keyI);
+    expect(vertices(), 4);
+    await press(LogicalKeyboardKey.keyI, shift);
+    expect(vertices(), 3);
+
+    await press(LogicalKeyboardKey.keyS, shift);
+    expect(find.byType(Dialog), findsOneWidget);
+  }, variant: desktop);
 }

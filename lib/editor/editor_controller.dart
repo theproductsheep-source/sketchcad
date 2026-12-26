@@ -1839,6 +1839,9 @@ class EditorController extends ChangeNotifier {
     _changed();
   }
 
+  void togglePerspective() =>
+      (perspective?.visible ?? false) ? hidePerspective() : showPerspective();
+
   /// Mostra a grade; se o desenho ainda não tem uma, cria uma na área visível.
   void showPerspective() {
     final grid = document.perspective;

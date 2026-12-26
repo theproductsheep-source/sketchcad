@@ -182,6 +182,8 @@
   "actionSelectAll": "Seleccionar todo",
   "actionClearSelection": "Borrar selección",
   "actionToggleRulers": "Mostrar u ocultar reglas",
+  "actionToggleShowGrid": "Mostrar u ocultar cuadrícula",
+  "actionTogglePerspective": "Mostrar u ocultar perspectiva",
   "actionToggleGrid": "Activar o desactivar cuadrícula",
   "actionTogglePoints": "Activar o desactivar puntos",
   "actionToggleOrtho": "Activar o desactivar ortogonal",

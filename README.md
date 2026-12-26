@@ -141,6 +141,17 @@ e aperte Enter: `line`, `rect`, `circle`, `arc`, `polyline`, `offset 20`, `dim`,
 abreviação e nomes em português e espanhol. A lista completa, com exemplos e atalhos, está na
 página **Comandos** da tela inicial (também em `?` na barra).
 
+### Atalhos de cotas, captura e exibição
+
+| Ação | Tecla |
+| --- | --- |
+| Cota alinhada, horizontal, vertical, raio, diâmetro, angular | Alt+1 a Alt+6 |
+| Captura em extremidades, médios, centros, interseções | Alt+E, Alt+M, Alt+C, Alt+I |
+| Ligar ou desligar o Snap / opções de snap | F3 / Shift+S |
+| Inserir / apagar vértice da polilinha | I / Shift+I |
+| Mostrar grade / perspectiva | F7 / Alt+P |
+| Painel da esquerda / da direita (computador) | Ctrl+1 / Ctrl+2 |
+
 ### Ferramentas por cliques
 
 - **Arco (A):** 3 pontos (início, ponto por onde passa, fim) ou, com `arc c`, centro, início e fim.

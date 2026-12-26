@@ -182,6 +182,8 @@
   "actionSelectAll": "Select all",
   "actionClearSelection": "Clear selection",
   "actionToggleRulers": "Show or hide rulers",
+  "actionToggleShowGrid": "Show or hide grid",
+  "actionTogglePerspective": "Show or hide perspective",
   "actionToggleGrid": "Toggle grid snap",
   "actionTogglePoints": "Toggle point snap",
   "actionToggleOrtho": "Toggle ortho",
