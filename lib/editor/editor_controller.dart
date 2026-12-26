@@ -32,7 +32,7 @@ enum Tool {
   /// Colar o que foi copiado (Ctrl+V): o colado acompanha o cursor até o clique.
   paste;
 
-  /// Ferramentas que desenham arrastando (pressionar, arrastar, soltar).
+  /// Ferramentas que desenham por cliques ou arrastando (pressionar, arrastar, soltar).
   bool get isDrawing => this == line || this == rect || this == circle;
 
   /// Ferramentas que modificam a seleção a partir de um ponto base.
@@ -41,6 +41,7 @@ enum Tool {
 
   /// Ferramentas que funcionam por cliques sucessivos.
   bool get isClickTool =>
+      isDrawing ||
       this == arc ||
       this == polyline ||
       this == offset ||
@@ -49,7 +50,7 @@ enum Tool {
       this == paste;
 
   /// Ferramentas que mostram o indicador de captura.
-  bool get usesSnap => isDrawing || isClickTool;
+  bool get usesSnap => isClickTool;
 }
 
 /// Avisos curtos mostrados ao usuário (a tela traduz cada código).
@@ -71,6 +72,12 @@ enum Notice {
 /// O que a ferramenta por cliques espera do usuário agora.
 enum ToolHint {
   none,
+  lineStart,
+  lineNext,
+  rectFrom,
+  rectTo,
+  circleCenter,
+  circleRadius,
   arcStart,
   arcThrough,
   arcEnd,
@@ -205,8 +212,11 @@ class EditorController extends ChangeNotifier {
   _Snapshot? _moveSnapshot;
   bool _moved = false;
 
-  // Ferramentas por cliques (arco, polilinha, offset, cota).
+  // Ferramentas por cliques (linha, retângulo, círculo, arco, polilinha, offset, cota).
   final List<Vec2> _pts = [];
+
+  /// Trechos já criados na sequência de linhas em andamento: um a menos que [_pts].
+  final List<String> _chainIds = [];
   Shape? _pickShape;
   Segment? _segA;
   Segment? _segB;
@@ -736,7 +746,7 @@ class EditorController extends ChangeNotifier {
       cursor = snapPoint(world, from: _xfBase);
       _updatePreview();
     } else if (_tool.usesSnap) {
-      cursor = snapPoint(world, from: _pts.isEmpty ? null : _pts.last);
+      cursor = snapPoint(world, from: _clickFrom);
       _updatePreview();
     } else {
       cursor = world;
@@ -834,6 +844,7 @@ class EditorController extends ChangeNotifier {
 
   void _clearPending() {
     _pts.clear();
+    _chainIds.clear();
     _pickShape = null;
     _segA = null;
     _segB = null;
@@ -867,7 +878,7 @@ class EditorController extends ChangeNotifier {
 
   // ------------------------------------------- ferramentas por cliques
 
-  /// Pontos já clicados na operação em andamento (arco, polilinha, cota).
+  /// Pontos já clicados na operação em andamento (linha, arco, polilinha, cota).
   List<Vec2> get pendingPoints => List.unmodifiable(_pts);
 
   /// Objeto escolhido na operação em andamento (offset, cota de raio).
@@ -888,6 +899,12 @@ class EditorController extends ChangeNotifier {
 
   ToolHint get hint {
     switch (_tool) {
+      case Tool.line:
+        return _pts.isEmpty ? ToolHint.lineStart : ToolHint.lineNext;
+      case Tool.rect:
+        return _pts.isEmpty ? ToolHint.rectFrom : ToolHint.rectTo;
+      case Tool.circle:
+        return _pts.isEmpty ? ToolHint.circleCenter : ToolHint.circleRadius;
       case Tool.arc:
         if (arcByCenter) {
           return switch (_pts.length) {
@@ -956,15 +973,23 @@ class EditorController extends ChangeNotifier {
     return hadPending;
   }
 
-  /// Clique da ferramenta ativa (arco, polilinha, offset ou cota).
+  /// Ponto de onde o próximo clique parte, para o ortogonal e a trava da
+  /// perspectiva. O retângulo não tem: preso a um eixo, ele ficaria sem altura.
+  Vec2? get _clickFrom => _pts.isEmpty || _tool == Tool.rect ? null : _pts.last;
+
+  /// Clique da ferramenta ativa.
   void clickAt(Vec2 world) {
     if (!_tool.isClickTool) return;
     notice = null;
     switch (_tool) {
+      case Tool.line || Tool.rect || Tool.circle:
+        // No toque não há cursor passando: sem isto, a prévia usaria o antigo.
+        final p = cursor = snapPoint(world, from: _clickFrom);
+        _clickDraw(p);
       case Tool.arc:
-        _clickArc(snapPoint(world, from: _pts.isEmpty ? null : _pts.last));
+        _clickArc(snapPoint(world, from: _clickFrom));
       case Tool.polyline:
-        _clickPolyline(snapPoint(world, from: _pts.isEmpty ? null : _pts.last));
+        _clickPolyline(snapPoint(world, from: _clickFrom));
       case Tool.offset:
         _clickOffset(world);
       case Tool.dim:
@@ -978,6 +1003,44 @@ class EditorController extends ChangeNotifier {
     }
     _updatePreview();
     notifyListeners();
+  }
+
+  /// Linha, retângulo e círculo: o primeiro clique começa e o segundo termina.
+  /// A linha continua do último ponto; clicar de novo nele termina a sequência.
+  void _clickDraw(Vec2 p) {
+    final now = DateTime.now();
+    final last = _lastClickAt;
+    final quick = last != null && now.difference(last).inMilliseconds < 450;
+    _lastClickAt = now;
+    if (_pts.isEmpty) {
+      _pts.add(p);
+      return;
+    }
+    // O segundo toque de um toque duplo raramente cai no mesmo pixel.
+    final again = _tool == Tool.line && quick && p.distanceTo(_pts.last) * scale < handleRadiusPx;
+    final shape = _build(_pts.last, p);
+    if (again || shape == null || !_isMeaningful(shape)) {
+      if (_chainIds.isNotEmpty) _clearPending();
+      return;
+    }
+    _draftId = newId();
+    if (_tool == Tool.line) {
+      _pts.add(p);
+      _chainIds.add(shape.id);
+      addShape(shape, select: false);
+    } else {
+      _clearPending();
+      addShape(shape);
+    }
+  }
+
+  /// Termina a sequência de linhas; os trechos já criados ficam. Falso se não
+  /// havia nenhuma em andamento.
+  bool finishLine() {
+    if (_tool != Tool.line || _pts.isEmpty) return false;
+    _clearPending();
+    notifyListeners();
+    return true;
   }
 
   ArcShape? _arcFrom(Vec2 a, Vec2 b, Vec2 c) => arcByCenter
@@ -1228,6 +1291,7 @@ class EditorController extends ChangeNotifier {
       return;
     }
     draft = switch (_tool) {
+      Tool.line || Tool.rect || Tool.circle => _pts.isEmpty ? null : _build(_pts.last, p),
       Tool.arc => _arcPreview(p),
       Tool.polyline => _pts.isEmpty
           ? null
@@ -2191,11 +2255,18 @@ class EditorController extends ChangeNotifier {
     if (_undoStack.isEmpty) return;
     _redoStack.add(_snapshot());
     _restore(_undoStack.removeLast());
+    // Desfazer um trecho volta a sequência de linhas para o ponto anterior.
+    while (_chainIds.isNotEmpty && shapeById(_chainIds.last) == null) {
+      _chainIds.removeLast();
+      _pts.removeLast();
+      _updatePreview();
+    }
     _changed();
   }
 
   void redo() {
     if (_redoStack.isEmpty) return;
+    finishLine();
     _undoStack.add(_snapshot());
     _restore(_redoStack.removeLast());
     _changed();

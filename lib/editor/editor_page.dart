@@ -199,9 +199,12 @@ class _EditorPageState extends State<EditorPage> {
       }
     }
 
-    // Enter abre a barra de comandos (ou confirma a seleção da modificação).
+    // Enter termina a sequência de linhas, confirma a seleção da modificação
+    // ou, sem nada disso, abre a barra de comandos.
     if (_isEnter(combo.key) && !combo.ctrl && !combo.alt && !combo.shift) {
-      if (event is KeyDownEvent && !controller.confirmTransformPick()) controller.openCommandBar();
+      if (event is KeyDownEvent && !controller.finishLine() && !controller.confirmTransformPick()) {
+        controller.openCommandBar();
+      }
       return true;
     }
 

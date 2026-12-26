@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -201,6 +202,87 @@ void main() {
     final moved = controller.shapeById(shape.id)!;
     expect(moved.bounds.x, closeTo(shape.bounds.x + 500, 1e-6));
   }, variant: desktop);
+
+  testWidgets('computador: linha por cliques, Enter termina, e arrastar também desenha',
+      (tester) async {
+    await openHome(tester, const Size(1440, 900));
+    final controller = await openPlan(tester);
+    controller
+      ..snapGrid = false
+      ..toggleSnapPoints();
+    expect(controller.snapPointsOn, isFalse);
+    final center = tester.getCenter(find.byType(CadCanvas));
+    final before = controller.document.shapes.length;
+    int added() => controller.document.shapes.length - before;
+    const mouse = PointerDeviceKind.mouse;
+
+    controller.setTool(Tool.line);
+    await tester.pumpAndSettle();
+    await tester.tapAt(center, kind: mouse);
+    // Um clique com a mão tremida (4 px) conta como clique.
+    final shaky = await tester.startGesture(center + const Offset(100, 0), kind: mouse);
+    await shaky.moveBy(const Offset(2, 0));
+    await shaky.moveBy(const Offset(2, 0));
+    await shaky.up();
+    await tester.tapAt(center + const Offset(100, 100), kind: mouse);
+    await tester.pumpAndSettle();
+    expect(added(), 2);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(controller.hasPending, isFalse);
+    expect(controller.commandBarOpen, isFalse);
+
+    // O tremido também vale para o primeiro ponto.
+    final first = await tester.startGesture(center, kind: mouse);
+    await first.moveBy(const Offset(2, 0));
+    await first.moveBy(const Offset(2, 0));
+    await first.up();
+    await tester.pumpAndSettle();
+    expect(added(), 2);
+    expect(controller.pendingPoints.length, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(controller.hasPending, isFalse);
+    expect(controller.tool, Tool.line);
+
+    for (final (i, tool) in const [Tool.line, Tool.rect, Tool.circle].indexed) {
+      controller.setTool(tool);
+      await tester.pumpAndSettle();
+      await tester.dragFrom(center, const Offset(80, 60), kind: mouse);
+      await tester.pumpAndSettle();
+      expect(added(), 3 + i);
+      expect(controller.hasPending, isFalse);
+    }
+  }, variant: desktop);
+
+  testWidgets('tablet: retângulo por toques, com zoom de dois dedos no meio', (tester) async {
+    await openHome(tester, const Size(1280, 800));
+    final controller = await openPlan(tester);
+    controller.setTool(Tool.rect);
+    await tester.pumpAndSettle();
+    expect(find.text('Clique no primeiro canto'), findsOneWidget);
+    final center = tester.getCenter(find.byType(CadCanvas));
+    final before = controller.document.shapes.length;
+    await tester.tapAt(center);
+    await tester.pumpAndSettle();
+    expect(find.text('Clique no canto oposto'), findsOneWidget);
+
+    final a = await tester.startGesture(center - const Offset(40, 0), pointer: 11);
+    final b = await tester.startGesture(center + const Offset(40, 0), pointer: 12);
+    await a.moveBy(const Offset(-60, 0));
+    await b.moveBy(const Offset(60, 0));
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    expect(controller.pendingPoints.length, 1);
+    expect(controller.document.shapes.length, before);
+
+    await tester.tapAt(center + const Offset(150, 120));
+    await tester.pumpAndSettle();
+    expect(controller.document.shapes.length, before + 1);
+    expect(controller.document.shapes.last, isA<RectShape>());
+  });
 
   testWidgets('novo desenho usa o nome digitado', (tester) async {
     await openHome(tester, const Size(1280, 800));
