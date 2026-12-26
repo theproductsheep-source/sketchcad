@@ -533,5 +533,9 @@
   "cmdDescPaste": "Cola o que foi copiado com Ctrl+C",
   "cmdDescDuplicate": "Duplica a seleção ao lado",
   "groupTransform": "Transformar",
-  "groupClipboard": "Área de transferência"
+  "groupClipboard": "Área de transferência",
+  "styleNext": "Estilo do próximo objeto",
+  "brushPressureShort": "Pressão",
+  "groupMore": "Mais",
+  "moreTools": "Mais ferramentas"
 }

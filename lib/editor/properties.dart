@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
+import '../core/document.dart';
 import '../core/geometry.dart';
 import '../core/theme.dart';
 import '../core/units.dart';
@@ -458,47 +459,75 @@ class _NumFieldState extends State<NumField> {
 
 // ---------------------------------------------------------------------- estilo
 
-/// Aparência em comum dos objetos selecionados.
-class _SelectionStyle {
-  _SelectionStyle(EditorController c)
+/// Aparência que os controles de estilo mostram: a comum aos objetos
+/// selecionados ou, sem seleção, a do próximo objeto.
+class _CurrentStyle {
+  _CurrentStyle(EditorController c)
       : shapes = c.selectedShapes,
         _controller = c;
 
   final EditorController _controller;
   final List<Shape> shapes;
 
-  bool get enabled => shapes.isNotEmpty;
-  bool get autoColor => enabled && shapes.every((s) => s.style.color == null);
+  bool get forNext => shapes.isEmpty;
+  ShapeStyle get _next => _controller.nextStyle;
+  Tool get _tool => _controller.tool;
+  Layer get _activeLayer => _controller.document.layers[_controller.activeLayer];
+
+  /// As cotas são sempre contínuas.
+  bool get canDash => !(forNext && _tool == Tool.dim);
+
+  bool get autoColor =>
+      forNext ? _next.color == null : shapes.every((s) => s.style.color == null);
+
   int? get customColor {
-    final first = shapes.firstOrNull?.style.color;
+    if (forNext) return _next.color;
+    final first = shapes.first.style.color;
     return shapes.every((s) => s.style.color == first) ? first : null;
   }
 
-  bool get mixedColor => enabled && !autoColor && customColor == null;
+  bool get mixedColor => !autoColor && customColor == null;
 
-  Color shownColor(CadColors colors) => enabled
-      ? shapeColor(colors, _controller.document, shapes.first)
-      : layerBaseColor(colors, _controller.document.layers[_controller.activeLayer]);
+  Color shownColor(CadColors colors) {
+    if (!forNext) return shapeColor(colors, _controller.document, shapes.first);
+    final custom = _next.color;
+    if (custom != null) return Color(custom);
+    return _tool == Tool.dim ? dimensionColor : layerBaseColor(colors, _activeLayer);
+  }
 
   bool get autoWidth => shapes.every((s) => s.style.width == null);
 
+  /// Espessura em px; nula quando os objetos têm valores diferentes.
+  double? get width {
+    if (forNext) {
+      if (_tool == Tool.brush) return _controller.brushWidthPx;
+      return _next.width ??
+          (_tool == Tool.dim ? dimensionWidth : layerDefaultWidth(_activeLayer));
+    }
+    final widths = {for (final s in shapes) shapeWidth(_controller.document, s)};
+    return widths.length == 1 ? widths.first : null;
+  }
+
   /// Espessura para o campo; vazia quando os objetos têm valores diferentes.
   String widthText(String locale) {
-    final doc = _controller.document;
-    final layer = doc.layers[_controller.activeLayer];
-    final widths = {for (final s in shapes) shapeWidth(doc, s)};
-    if (widths.length > 1) return '';
-    final width = widths.firstOrNull ?? layerDefaultWidth(layer);
+    final value = width;
+    if (value == null) return '';
     final format = NumberFormat.decimalPatternDigits(locale: locale, decimalDigits: 1);
-    return LengthUnit.trimZeros(format.format(width));
+    return LengthUnit.trimZeros(format.format(value));
   }
 
   LineDash? get dash {
-    if (!enabled) return LineDash.solid;
+    if (!canDash) return LineDash.solid;
+    if (forNext) return _next.dash;
     final first = shapes.first.style.dash;
     return shapes.every((s) => s.style.dash == first) ? first : null;
   }
 }
+
+/// Nome do grupo de estilo: diz se ele vale para a seleção ou para o que
+/// ainda vai ser desenhado.
+String styleTitle(AppLocalizations l, EditorController c) =>
+    c.selectionCount == 0 ? l.styleNext : l.style;
 
 /// Automática, cor atual (abre as cores prontas) e cor personalizada.
 class StyleColorDots extends StatelessWidget {
@@ -510,7 +539,7 @@ class StyleColorDots extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final c = CadColors.of(context);
-    final style = _SelectionStyle(controller);
+    final style = _CurrentStyle(controller);
     final touch = formFactor(context).touch;
     void apply(int? color) => controller.setStyle(color: color, resetColor: color == null);
 
@@ -522,15 +551,14 @@ class StyleColorDots extends StatelessWidget {
           selected: style.autoColor,
           touch: touch,
           icon: SkIcon.colorNone,
-          onTap: style.enabled ? () => apply(null) : null,
+          onTap: () => apply(null),
         ),
         ColorDot(
           tooltip: l.colorPick,
-          selected: style.enabled && !style.autoColor,
+          selected: !style.autoColor,
           touch: touch,
           color: style.mixedColor ? c.muted : style.shownColor(c),
-          onTap: style.enabled
-              ? () => showDialog<void>(
+          onTap: () => showDialog<void>(
                     context: context,
                     builder: (dialogContext) => SkDialog(
                       title: l.colorPick,
@@ -545,27 +573,25 @@ class StyleColorDots extends StatelessWidget {
                         },
                       ),
                     ),
-                  )
-              : null,
+                  ),
         ),
         ColorDot(
           tooltip: l.colorCustom,
           selected: false,
           touch: touch,
           icon: SkIcon.colorCustom,
-          onTap: style.enabled
-              ? () async {
+          onTap: () async {
                   final picked = await showHexColorDialog(context, initial: style.customColor);
                   if (picked != null) apply(picked);
-                }
-              : null,
+                },
         ),
       ],
     );
   }
 }
 
-/// Espessura do traço em px. Em branco volta à espessura da camada.
+/// Espessura do traço em px. Em branco volta à espessura da camada (no Pincel,
+/// à do próprio pincel).
 class StyleWidthField extends StatelessWidget {
   const StyleWidthField({super.key, required this.controller, this.label});
 
@@ -575,11 +601,9 @@ class StyleWidthField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final style = _SelectionStyle(controller);
-    return _Enabled(
-      enabled: style.enabled,
-      child: NumField(
-        key: ValueKey('width-${controller.selectedIds.join()}'),
+    final style = _CurrentStyle(controller);
+    return NumField(
+        key: ValueKey('width-${style.forNext ? controller.tool.name : controller.selectedIds.join()}'),
         label: label,
         text: style.widthText(locale),
         onCommit: (text) {
@@ -592,7 +616,6 @@ class StyleWidthField extends StatelessWidget {
           controller.setStyle(width: v.clamp(0.5, 20).toDouble());
           return true;
         },
-      ),
     );
   }
 }
@@ -606,31 +629,192 @@ class StyleDashSelect extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final style = _SelectionStyle(controller);
+    final style = _CurrentStyle(controller);
     return SkSelect<LineDash>(
       tooltip: l.lineStyle,
       value: style.dash,
       placeholder: l.mixedValues,
       options: {for (final d in LineDash.values) d: dashLabel(l, d)},
-      onChanged: style.enabled ? (d) => controller.setStyle(dash: d) : null,
+      onChanged: style.canDash ? (d) => controller.setStyle(dash: d) : null,
     );
   }
 }
 
-class _Enabled extends StatelessWidget {
-  const _Enabled({required this.enabled, required this.child});
+/// O estilo num botão só, para a faixa do tablet e das janelas estreitas: um
+/// resumo da cor, do traço e da espessura, que abre os três ajustes.
+class StyleButton extends StatelessWidget {
+  const StyleButton({super.key, required this.controller});
 
-  final bool enabled;
-  final Widget child;
+  final EditorController controller;
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-        ignoring: !enabled,
-        child: ExcludeFocus(
-          excluding: !enabled,
-          child: Opacity(opacity: enabled ? 1 : 0.5, child: child),
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final c = CadColors.of(context);
+    final style = _CurrentStyle(controller);
+    final color = style.mixedColor ? c.muted : style.shownColor(c);
+    final height = UiMetrics.of(context).control;
+    return Tooltip(
+      message: styleTitle(l, controller),
+      child: Semantics(
+        button: true,
+        child: Material(
+          color: c.bg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(controlRadius),
+            side: BorderSide(color: c.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => showSkPopover(
+              context,
+              width: 264,
+              child: _StylePopover(controller: controller),
+            ),
+            child: SizedBox(
+              width: 112,
+              height: height,
+              child: Row(
+                children: [
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: c.line),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  DashSample(
+                    dash: style.dash ?? LineDash.solid,
+                    color: color,
+                    strokeWidth: style.width ?? 1.6,
+                    length: 24,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      style.widthText(Localizations.localeOf(context).toLanguageTag()),
+                      maxLines: 1,
+                      style: SkText.body,
+                    ),
+                  ),
+                  SkIconView(SkIcon.chevronDown, size: 16, color: c.stroke),
+                  const SizedBox(width: 4),
+                ],
+              ),
+            ),
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _StylePopover extends StatelessWidget {
+  const _StylePopover({required this.controller});
+
+  final EditorController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final c = CadColors.of(context);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final style = _CurrentStyle(controller);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(12),
+          child: _Spaced([
+            Text(styleTitle(l, controller), style: SkText.strong),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: StyleColorDots(controller: controller),
+            ),
+            StyleWidthField(controller: controller, label: l.lineWidth),
+            if (style.canDash)
+              Column(
+                children: [
+                  for (final dash in LineDash.values)
+                    Semantics(
+                      button: true,
+                      selected: style.dash == dash,
+                      child: Material(
+                        color: style.dash == dash ? c.accentTint : Colors.transparent,
+                        borderRadius: BorderRadius.circular(controlRadius),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => controller.setStyle(dash: dash),
+                          child: SizedBox(
+                            height: UiMetrics.of(context).menuItem,
+                            child: Row(
+                              children: [
+                                const SizedBox(width: 8),
+                                DashSample(dash: dash, color: c.stroke),
+                                const SizedBox(width: 12),
+                                Text(dashLabel(l, dash)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+/// Amostra de um traço, desenhada como no desenho.
+class DashSample extends StatelessWidget {
+  const DashSample({
+    super.key,
+    required this.dash,
+    required this.color,
+    this.strokeWidth = 1.6,
+    this.length = 34,
+  });
+
+  final LineDash dash;
+  final Color color;
+  final double strokeWidth;
+  final double length;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        size: Size(length, 8),
+        painter: _DashPainter(dash, color, strokeWidth.clamp(0.5, 6).toDouble()),
       );
+}
+
+class _DashPainter extends CustomPainter {
+  const _DashPainter(this.dash, this.color, this.strokeWidth);
+
+  final LineDash dash;
+  final Color color;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final y = size.height / 2;
+    final line = LineShape(id: '', layer: 0, a: Vec2(0, y), b: Vec2(size.width, y));
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = strokeWidth
+      ..color = color;
+    drawShape(canvas, line, (p) => Offset(p.x, p.y), 1, paint, dash);
+  }
+
+  @override
+  bool shouldRepaint(_DashPainter old) =>
+      old.dash != dash || old.color != color || old.strokeWidth != strokeWidth;
 }
 
 // --------------------------------------------------------- painel do computador
@@ -767,8 +951,8 @@ class PropertiesPanel extends StatelessWidget {
 
   List<Widget> _sections(BuildContext context, AppLocalizations l) {
     final shape = controller.selected;
-    final style = _SelectionStyle(controller);
-    if (!style.enabled) {
+    final style = _CurrentStyle(controller);
+    if (style.forNext) {
       return [
         PanelSection(
           key: const ValueKey('unit'),

@@ -467,5 +467,9 @@
   "cmdDescPaste": "Pastes what was copied with Ctrl+C",
   "cmdDescDuplicate": "Duplicates the selection next to it",
   "groupTransform": "Transform",
-  "groupClipboard": "Clipboard"
+  "groupClipboard": "Clipboard",
+  "styleNext": "Next object style",
+  "brushPressureShort": "Pressure",
+  "groupMore": "More",
+  "moreTools": "More tools"
 }

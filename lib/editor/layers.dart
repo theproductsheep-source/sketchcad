@@ -32,9 +32,18 @@ class LayerSwatch extends StatelessWidget {
 
 /// Camada da seleção ou, sem seleção, a camada onde os objetos novos nascem.
 class LayerSelect extends StatelessWidget {
-  const LayerSelect({super.key, required this.controller});
+  const LayerSelect({
+    super.key,
+    required this.controller,
+    this.showSwatch = false,
+    this.showName = true,
+  });
 
   final EditorController controller;
+
+  /// Na faixa, a caixa mostra a cor da camada; na estreita, só a cor.
+  final bool showSwatch;
+  final bool showName;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +56,8 @@ class LayerSelect extends StatelessWidget {
       placeholder: l.mixedValues,
       options: {for (var i = 0; i < doc.layerCount; i++) i: layerDisplayName(l, doc, i)},
       leading: (i) => LayerSwatch(color: layerBaseColor(c, doc.layers[i])),
+      showLeading: showSwatch,
+      showValue: showName || controller.currentLayer == null,
       onChanged: controller.setCurrentLayer,
     );
   }

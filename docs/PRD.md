@@ -67,7 +67,7 @@ Limites conhecidos da v1: as cotas não acompanham o objeto quando ele é movido
 
 O novo design foi aprovado em 2026-12-24 e está no [Figma](https://www.figma.com/design/vMDfm4ZkYZf558BgySUAtp/SketchCAD). Ele junta ferramentas no estilo do AutoCAD, a organização do Revit e o visual do Figma.
 
-- **Faixa com abas:** Desenhar, Modificar, Anotar e Exibir, mais uma aba do objeto selecionado. Camada e Estilo ficam à direita. As opções da ferramenta ativa também aparecem na faixa, no espaço do Estilo; no celular, num cartão sobre o desenho.
+- **Faixa com abas:** Desenhar, Modificar, Anotar e Exibir, mais uma aba do objeto selecionado. Camada e Estilo ficam sempre à direita; sem seleção, o Estilo vale para o próximo objeto. As opções da ferramenta ativa aparecem na faixa, logo depois dos botões; no celular, num cartão sobre o desenho. No tablet e em janelas estreitas, o Estilo vira um botão com menu, e o que não cabe vai para o botão Mais.
 - **Painéis:** Camadas e Desenhos à esquerda, Propriedades à direita, linha de comando e barra de status embaixo.
 - **Toque:** o tablet vem primeiro, em paisagem e em retrato, com alvos de pelo menos 44 px. O celular tem telas próprias.
 - **Lixeira:** fica ao lado de Desfazer e Refazer em todas as telas, apagada quando nada está selecionado. No tablet e no celular, Configurações fica no menu Arquivo.

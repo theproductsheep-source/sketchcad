@@ -43,6 +43,9 @@ Color layerBaseColor(CadColors colors, Layer layer) {
   };
 }
 
+/// Espessura padrão (px) das cotas.
+const dimensionWidth = 1.2;
+
 /// Espessura padrão (px) dos objetos de uma camada.
 double layerDefaultWidth(Layer layer) => switch (layer.builtin) {
       0 => 1.6,
@@ -62,7 +65,7 @@ Color shapeColor(CadColors colors, SketchDocument doc, Shape shape) {
 /// Espessura final (px) de um objeto: a própria ou a da camada.
 double shapeWidth(SketchDocument doc, Shape shape) =>
     shape.style.width ??
-    (shape is DimensionShape ? 1.2 : layerDefaultWidth(doc.layers[shape.layer]));
+    (shape is DimensionShape ? dimensionWidth : layerDefaultWidth(doc.layers[shape.layer]));
 
 /// Desenha o objeto com o traço (contínuo, tracejado ou pontilhado) pedido.
 void drawShape(

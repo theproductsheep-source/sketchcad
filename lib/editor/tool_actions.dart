@@ -76,7 +76,8 @@ class ToolAction {
   final SkIcon icon;
   final String label;
 
-  /// Nulo (e sem [menu]) desliga o botão.
+  /// Nulo (e sem [menu]) desliga o botão. Com [menu], é o que o item faz dentro
+  /// do botão Mais, que não abre outro menu.
   final VoidCallback? onTap;
   final List<SkMenuItem<VoidCallback>>? menu;
   final bool selected;
@@ -263,6 +264,7 @@ List<ToolGroup> toolGroups(
             label: l.toolPerspective,
             selected: c.tool == Tool.perspective,
             shortcut: AppAction.toolPerspective,
+            onTap: () => c.setTool(Tool.perspective),
             menu: [
               for (final mode in PerspectiveMode.values)
                 SkMenuItem(

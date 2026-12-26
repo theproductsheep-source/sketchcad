@@ -12,6 +12,8 @@ import 'package:sketchcad/core/units.dart';
 import 'package:sketchcad/editor/cad_canvas.dart';
 import 'package:sketchcad/editor/command_bar.dart';
 import 'package:sketchcad/editor/editor_controller.dart';
+import 'package:sketchcad/editor/layers.dart';
+import 'package:sketchcad/editor/properties.dart';
 import 'package:sketchcad/editor/ribbon.dart';
 
 import 'app_fonts.dart';
@@ -135,7 +137,8 @@ void main() {
 
     controller.setTool(Tool.offset);
     await tester.pumpAndSettle();
-    await tester.enterText(inside(ribbon, find.byType(TextField)), '250');
+    // O primeiro campo é o da distância; o outro, a espessura do estilo.
+    await tester.enterText(inside(ribbon, find.byType(TextField)).first, '250');
     expect(controller.offsetDistanceMm, 250);
 
     controller.setTool(Tool.polyline);
@@ -282,6 +285,93 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.document.shapes.length, before + 1);
     expect(controller.document.shapes.last, isA<RectShape>());
+  });
+
+  // Nos tamanhos de referência, as opções de todas as ferramentas aparecem sem
+  // rolar a faixa, e a camada e o estilo ficam sempre à direita.
+  for (final (size, platform) in const [
+    (Size(1440, 900), TargetPlatform.windows),
+    (Size(1280, 720), TargetPlatform.windows),
+    (Size(1100, 700), TargetPlatform.windows),
+    (Size(1280, 800), TargetPlatform.android),
+    (Size(800, 1280), TargetPlatform.android),
+  ]) {
+    testWidgets('faixa $size: opções, camada e estilo à vista', (tester) async {
+      await openHome(tester, size);
+      final controller = await openPlan(tester);
+      final ribbon = find.byType(Ribbon);
+      for (final modify in [false, true]) {
+        if (modify) {
+          await tester.tap(find.text('Modificar'));
+          await tester.pumpAndSettle();
+        }
+        for (final tool in Tool.values) {
+          if (tool.isTransform && !modify) continue;
+          controller.setTool(tool);
+          await tester.pumpAndSettle();
+          final scroll = tester.state<ScrollableState>(
+            find.descendant(of: ribbon, matching: find.byType(Scrollable)).first,
+          );
+          expect(scroll.position.maxScrollExtent, 0, reason: '$size $tool modify=$modify');
+          expect(find.descendant(of: ribbon, matching: find.byType(LayerSelect)), findsOneWidget);
+          expect(
+            find.descendant(
+              of: ribbon,
+              matching: find.byWidgetPredicate((w) => w is StyleColorDots || w is StyleButton),
+            ),
+            findsOneWidget,
+          );
+        }
+      }
+    }, variant: TargetPlatformVariant.only(platform));
+  }
+
+  testWidgets('computador: o estilo escolhido vale para a próxima linha', (tester) async {
+    await openHome(tester, const Size(1440, 900));
+    final controller = await openPlan(tester);
+    controller.setTool(Tool.line);
+    await tester.pumpAndSettle();
+    final ribbon = find.byType(Ribbon);
+    expect(find.descendant(of: ribbon, matching: find.text('Estilo do próximo objeto')),
+        findsOneWidget);
+    await tester.enterText(
+      find.descendant(of: find.byType(StyleWidthField), matching: find.byType(TextField)),
+      '3',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(find.byType(StyleDashSelect));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tracejado').last);
+    await tester.pumpAndSettle();
+    controller
+      ..startDraw(const Vec2(0, 0))
+      ..updateDraw(const Vec2(2000, 1000))
+      ..endDraw();
+    await tester.pumpAndSettle();
+    expect(controller.document.shapes.last.style,
+        const ShapeStyle(width: 3, dash: LineDash.dashed));
+  }, variant: desktop);
+
+  testWidgets('tablet em pé: Pincel pelo botão Mais e o traço pelo botão Estilo', (tester) async {
+    await openHome(tester, const Size(800, 1280));
+    final controller = await openPlan(tester);
+    await tester.tap(find.byTooltip('Mais ferramentas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pincel'));
+    await tester.pumpAndSettle();
+    expect(controller.tool, Tool.brush);
+
+    await tester.tap(find.byType(StyleButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Estilo do próximo objeto'), findsOneWidget);
+    await tester.tap(find.text('Pontilhado'));
+    await tester.pumpAndSettle();
+    expect(controller.nextStyle.dash, LineDash.dotted);
+    // Um toque fora fecha.
+    await tester.tapAt(const Offset(200, 900));
+    await tester.pumpAndSettle();
+    expect(find.text('Pontilhado'), findsNothing);
+    expect(controller.tool, Tool.brush);
   });
 
   testWidgets('novo desenho usa o nome digitado', (tester) async {

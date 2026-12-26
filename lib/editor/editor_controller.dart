@@ -35,6 +35,10 @@ enum Tool {
   /// Ferramentas que desenham por cliques ou arrastando (pressionar, arrastar, soltar).
   bool get isDrawing => this == line || this == rect || this == circle;
 
+  /// Ferramentas que criam objetos com o estilo escolhido antes de desenhar.
+  bool get createsShape =>
+      isDrawing || this == arc || this == polyline || this == brush || this == dim;
+
   /// Ferramentas que modificam a seleção a partir de um ponto base.
   bool get isTransform =>
       this == move || this == copy || this == rotate || this == mirror || this == scale;
@@ -425,6 +429,8 @@ class EditorController extends ChangeNotifier {
     _tool = tool;
     _clearDraft();
     notice = null;
+    // Quem vai desenhar escolhe o estilo do próximo objeto, não o do anterior.
+    if (tool.createsShape) _selection = {};
     if (tool.isTransform) {
       // Sem nada selecionado, a ferramenta pede a seleção primeiro.
       _xfPicking = _selection.isEmpty;
@@ -871,10 +877,18 @@ class EditorController extends ChangeNotifier {
   }
 
   Shape? _build(Vec2 a, Vec2 b) => switch (_tool) {
-        Tool.line => LineShape(id: _draftId, layer: activeLayer, a: a, b: b),
-        Tool.rect => RectShape.fromCorners(id: _draftId, layer: activeLayer, p: a, q: b),
+        Tool.line => LineShape(
+            id: _draftId, layer: activeLayer, style: nextStyle, a: a, b: b),
+        Tool.rect => RectShape.fromCorners(
+            id: _draftId, layer: activeLayer, style: nextStyle, p: a, q: b),
         Tool.circle =>
-          CircleShape(id: _draftId, layer: activeLayer, center: a, radius: a.distanceTo(b)),
+          CircleShape(
+            id: _draftId,
+            layer: activeLayer,
+            style: nextStyle,
+            center: a,
+            radius: a.distanceTo(b),
+          ),
         _ => null,
       };
 
@@ -1080,6 +1094,7 @@ class EditorController extends ChangeNotifier {
     final done = ArcShape(
       id: newId(),
       layer: arc.layer,
+      style: nextStyle,
       center: arc.center,
       radius: arc.radius,
       start: arc.start,
@@ -1116,6 +1131,7 @@ class EditorController extends ChangeNotifier {
     final poly = PolylineShape(
       id: newId(),
       layer: activeLayer,
+      style: nextStyle,
       points: List.unmodifiable(_pts),
       closed: closed,
     );
@@ -1246,6 +1262,9 @@ class EditorController extends ChangeNotifier {
     }
   }
 
+  /// As cotas não têm traço tracejado nem pontilhado.
+  ShapeStyle get _dimStyle => nextStyle.copyWith(dash: LineDash.solid);
+
   /// Cota com a linha/arco passando por [place], a partir do que já foi clicado.
   DimensionShape? _buildDim(Vec2 place) {
     switch (dimKind) {
@@ -1254,6 +1273,7 @@ class EditorController extends ChangeNotifier {
         return DimensionShape(
           id: _draftId,
           layer: activeLayer,
+          style: _dimStyle,
           dimKind: dimKind,
           p1: _pts[0],
           p2: _pts[1],
@@ -1277,6 +1297,7 @@ class EditorController extends ChangeNotifier {
         return DimensionShape(
           id: _draftId,
           layer: activeLayer,
+          style: _dimStyle,
           dimKind: dimKind,
           p1: center,
           p2: p2,
@@ -1297,6 +1318,7 @@ class EditorController extends ChangeNotifier {
         return DimensionShape(
           id: _draftId,
           layer: activeLayer,
+          style: _dimStyle,
           dimKind: dimKind,
           p1: v,
           p2: onRay(a, ca),
@@ -1363,6 +1385,7 @@ class EditorController extends ChangeNotifier {
     dimKind = kind;
     _clearPending();
     _tool = Tool.dim;
+    _selection = {};
     notice = null;
     notifyListeners();
   }
@@ -1813,7 +1836,7 @@ class EditorController extends ChangeNotifier {
   // ------------------------------------------------------------------ pincel
 
   /// Espessura do pincel, em pixels.
-  double brushWidthPx = 2.5;
+  double brushWidthPx = defaultBrushWidth;
 
   /// 0 (fiel ao gesto) a 3 (bem suave).
   int brushSmoothing = 1;
@@ -1867,11 +1890,13 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
+  ShapeStyle get _brushStyle => nextStyle.copyWith(width: brushWidthPx);
+
   void _updateBrushDraft() {
     draft = FreehandShape(
       id: _draftId,
       layer: activeLayer,
-      style: ShapeStyle(width: brushWidthPx),
+      style: _brushStyle,
       points: List.of(_brushPts),
       pressures: _brushPr == null ? null : List.of(_brushPr!),
     );
@@ -1892,7 +1917,7 @@ class EditorController extends ChangeNotifier {
       FreehandShape(
         id: _draftId,
         layer: activeLayer,
-        style: ShapeStyle(width: brushWidthPx),
+        style: _brushStyle,
         points: List.unmodifiable(done.points),
         pressures: done.pressures,
       ),
@@ -2082,6 +2107,14 @@ class EditorController extends ChangeNotifier {
 
   /// Altera o estilo de todos os objetos selecionados. Com [record] falso
   /// não cria um passo no histórico (use [beginEdit] antes).
+  /// Aparência dos próximos objetos desenhados. Cor e espessura nulas seguem a
+  /// camada. A espessura do pincel fica em [brushWidthPx].
+  ShapeStyle nextStyle = const ShapeStyle();
+
+  static const defaultBrushWidth = 2.5;
+
+  /// Muda a aparência da seleção. Sem seleção, ou enquanto uma ferramenta de
+  /// desenho está ativa, muda também a dos próximos objetos.
   void setStyle({
     int? color,
     double? width,
@@ -2090,7 +2123,25 @@ class EditorController extends ChangeNotifier {
     bool resetWidth = false,
     bool record = true,
   }) {
-    if (_selection.isEmpty) return;
+    if (_selection.isEmpty || _tool.createsShape) {
+      final brush = _tool == Tool.brush;
+      if (brush && resetWidth) {
+        setBrushWidth(defaultBrushWidth);
+      } else if (brush && width != null) {
+        setBrushWidth(width);
+      }
+      nextStyle = nextStyle.copyWith(
+        color: color,
+        width: brush ? null : width,
+        dash: dash,
+        resetColor: resetColor,
+        resetWidth: resetWidth && !brush,
+      );
+    }
+    if (_selection.isEmpty) {
+      notifyListeners();
+      return;
+    }
     if (record) _pushUndo();
     document.shapes = [
       for (final s in document.shapes)
