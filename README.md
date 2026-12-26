@@ -152,6 +152,15 @@ página **Comandos** da tela inicial (também em `?` na barra).
 | Mostrar grade / perspectiva | F7 / Alt+P |
 | Painel da esquerda / da direita (computador) | Ctrl+1 / Ctrl+2 |
 
+### Estilo e opções na faixa
+
+Cor, espessura e traço ficam sempre à direita da faixa, ao lado da camada. Sem nada selecionado,
+valem para o **próximo objeto**; com objetos selecionados, para eles. Logo depois de desenhar,
+com a ferramenta ainda ativa, mudar o estilo vale para o objeto novo e para os seguintes. No Pincel, a espessura é a
+do próprio pincel; as cotas são sempre contínuas. As opções da ferramenta ativa aparecem depois
+dos botões. No tablet e em janelas estreitas o estilo vira um botão com menu; no tablet em pé e em
+janelas com menos de 1220 px, os últimos grupos vão para o botão **Mais**.
+
 ### Ferramentas por cliques
 
 - **Linha (L):** cada clique cria um ponto e a linha continua do último, até Enter, Esc ou outro

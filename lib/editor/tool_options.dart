@@ -12,6 +12,7 @@ import '../ui/controls.dart';
 import '../ui/labels.dart';
 import '../ui/sk_icons.dart';
 import 'editor_controller.dart';
+import 'properties.dart';
 import 'tool_actions.dart';
 
 /// O que fazer agora com a ferramenta ativa.
@@ -113,9 +114,15 @@ List<(String, bool, VoidCallback)> _perspectiveSwitches(
 }
 
 /// Opções da ferramenta ativa para a faixa do computador e do tablet, em
-/// formato compacto. Vazia quando a ferramenta não tem opções ou quando a aba
+/// formato compacto; com [narrow], mais ainda, e o que não cabe vai para um
+/// botão de ajustes. A espessura do pincel fica no Estilo. Vazia quando a ferramenta não tem opções ou quando a aba
 /// [tab] já as mostra.
-List<Widget> ribbonToolOptions(BuildContext context, EditorController c, EditorTab tab) {
+List<Widget> ribbonToolOptions(
+  BuildContext context,
+  EditorController c,
+  EditorTab tab, {
+  bool narrow = false,
+}) {
   final l = AppLocalizations.of(context)!;
 
   Widget choice(
@@ -135,6 +142,9 @@ List<Widget> ribbonToolOptions(BuildContext context, EditorController c, EditorT
         ),
       );
 
+  Widget adjust(List<SkMenuItem<VoidCallback>> menu) =>
+      _ActionButton(ToolAction(icon: SkIcon.snapOptions, label: l.moreOptions, menu: menu));
+
   switch (c.tool) {
     case Tool.arc:
       return [
@@ -145,22 +155,28 @@ List<Widget> ribbonToolOptions(BuildContext context, EditorController c, EditorT
       return [_polylineFinish(l, c), _polylineClose(l, c)];
     case Tool.brush:
       return [
-        _brushWidth(l, c),
         SizedBox(
-          width: 116,
+          width: narrow ? 100 : 150,
           child: SkSelect<int>(
             tooltip: l.brushSmoothing,
+            label: narrow ? null : l.brushSmoothing,
             value: c.brushSmoothing,
             options: _smoothingLabels(l).asMap(),
             onChanged: c.setBrushSmoothing,
           ),
         ),
-        SkToggle(
-          label: l.brushPressure,
-          selected: c.brushPressure,
-          outlined: true,
-          onTap: c.toggleBrushPressure,
-        ),
+        if (narrow)
+          adjust([SkMenuItem(c.toggleBrushPressure, l.brushPressure, checked: c.brushPressure)])
+        else
+          Tooltip(
+            message: l.brushPressure,
+            child: SkToggle(
+              label: l.brushPressureShort,
+              selected: c.brushPressure,
+              outlined: true,
+              onTap: c.toggleBrushPressure,
+            ),
+          ),
       ];
     case Tool.perspective:
       final grid = c.perspective;
@@ -170,24 +186,51 @@ List<Widget> ribbonToolOptions(BuildContext context, EditorController c, EditorT
             () => c.setPerspectiveMode(PerspectiveMode.onePoint)),
         choice(SkIcon.persp2, l.perspMode2, grid.isTwoPoint,
             () => c.setPerspectiveMode(PerspectiveMode.twoPoint)),
-        _perspectiveDensity(l, c, grid),
-        _ActionButton(
-          ToolAction(
-            icon: SkIcon.snapOptions,
-            label: l.groupShow,
-            menu: [
-              for (final (label, on, toggle) in _perspectiveSwitches(l, c, grid))
-                SkMenuItem(toggle, label, checked: on),
-              SkMenuItem(c.hidePerspective, l.perspHide),
-            ],
+        if (!narrow)
+          SizedBox(
+            width: 100,
+            child: NumField(
+              label: l.perspDensity,
+              text: '${grid.density}',
+              onCommit: (text) {
+                final v = LengthUnit.parseNumber(text);
+                if (v == null || v <= 0) return false;
+                c.updatePerspective(grid.copyWith(density: v.round()));
+                return true;
+              },
+            ),
           ),
-        ),
+        adjust([
+          if (narrow)
+            for (final n in {4, 8, 12, 16, 24, grid.density}.toList()..sort())
+              SkMenuItem(
+                () => c.updatePerspective(grid.copyWith(density: n)),
+                '${l.perspDensity}: $n',
+                checked: grid.density == n,
+              ),
+          for (final (label, on, toggle) in _perspectiveSwitches(l, c, grid))
+            SkMenuItem(toggle, label, checked: on),
+          SkMenuItem(c.hidePerspective, l.perspHide),
+        ]),
       ];
     case Tool.offset:
-      return [_DistanceField(controller: c)];
+      return [_DistanceField(controller: c, labelInside: true)];
     case Tool.dim:
       // A aba Anotar já tem os tipos de cota.
       if (tab == EditorTab.annotate) return const [];
+      if (narrow) {
+        return [
+          SizedBox(
+            width: 130,
+            child: SkSelect<DimKind>(
+              tooltip: l.toolDimension,
+              value: c.dimKind,
+              options: {for (final kind in DimKind.values) kind: dimKindLabel(l, kind)},
+              onChanged: c.setDimKind,
+            ),
+          ),
+        ];
+      }
       return [
         for (final kind in DimKind.values)
           choice(dimKindIcon(kind), dimKindLabel(l, kind), c.dimKind == kind,
@@ -198,7 +241,16 @@ List<Widget> ribbonToolOptions(BuildContext context, EditorController c, EditorT
       return [
         if (c.transformPicking) _transformPickDone(l, c),
         if (c.tool != Tool.copy)
-          choice(SkIcon.keepOriginal, l.keepOriginal, c.keepOriginal, c.toggleKeepOriginal),
+          // Ao lado do Concluir, na faixa estreita, só cabe o ícone.
+          if (narrow && c.transformPicking)
+            choice(SkIcon.keepOriginal, l.keepOriginal, c.keepOriginal, c.toggleKeepOriginal)
+          else
+            SkToggle(
+              label: l.keepOriginal,
+              selected: c.keepOriginal,
+              outlined: true,
+              onTap: c.toggleKeepOriginal,
+            ),
       ];
     case Tool.select || Tool.line || Tool.rect || Tool.circle || Tool.pan || Tool.paste:
       return const [];
@@ -382,9 +434,12 @@ class _LabeledSlider extends StatelessWidget {
 
 /// Campo da distância do offset, na unidade do desenho.
 class _DistanceField extends StatefulWidget {
-  const _DistanceField({required this.controller});
+  const _DistanceField({required this.controller, this.labelInside = false});
 
   final EditorController controller;
+
+  /// O nome dentro da caixa, como nos outros campos da faixa.
+  final bool labelInside;
 
   @override
   State<_DistanceField> createState() => _DistanceFieldState();
@@ -435,18 +490,30 @@ class _DistanceFieldState extends State<_DistanceField> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final unit = _c.document.unit;
+    final inside = widget.labelInside;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(l.offsetDistance),
-        const SizedBox(width: 8),
+        if (!inside) ...[Text(l.offsetDistance), const SizedBox(width: 8)],
         SizedBox(
-          width: 120,
+          width: inside ? 150 : 120,
           child: TextField(
             controller: _text,
             focusNode: _focus,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(suffixText: unit.symbol),
+            decoration: InputDecoration(
+              suffixText: unit.symbol,
+              prefixIconConstraints: const BoxConstraints(),
+              prefixIcon: inside
+                  ? Padding(
+                      padding: const EdgeInsets.only(left: 8, right: 6),
+                      child: Text(
+                        l.offsetDistance,
+                        style: SkText.label.copyWith(color: CadColors.of(context).muted),
+                      ),
+                    )
+                  : null,
+            ),
             onChanged: (value) {
               final mm = unit.parse(value, _locale);
               if (mm != null && mm > 0) _c.setOffsetDistance(mm);

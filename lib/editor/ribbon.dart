@@ -15,10 +15,34 @@ import 'tool_actions.dart';
 import 'tool_options.dart';
 import 'top_bar.dart';
 
+/// Quanto cabe na faixa. O formato depende só da largura, para os botões não
+/// mudarem de lugar ao trocar de ferramenta.
+enum _RibbonFit {
+  /// Tudo à vista.
+  full,
+
+  /// O estilo num botão só.
+  compact,
+
+  /// Além disso, a camada só com a cor e os últimos grupos no botão Mais.
+  narrow;
+
+  static _RibbonFit of(double width, {required bool touch}) {
+    if (touch) return width >= 1280 ? compact : narrow;
+    if (width >= 1400) return full;
+    return width >= 1220 ? compact : narrow;
+  }
+}
+
+/// Grupos que ficam à vista na faixa estreita; os outros vão para o Mais.
+int _narrowGroups(EditorTab tab) => switch (tab) {
+      EditorTab.draw || EditorTab.modify => 2,
+      EditorTab.annotate => 1,
+      EditorTab.view || EditorTab.object => 99,
+    };
+
 /// Faixa de ferramentas: os grupos da aba aberta, as opções da ferramenta
-/// ativa e, sempre à direita, a camada e (no computador) o estilo. Enquanto a
-/// ferramenta tem opções, elas usam o espaço do estilo, que continua no painel
-/// de propriedades.
+/// ativa e, sempre à direita, a camada e o estilo.
 class Ribbon extends StatefulWidget {
   const Ribbon({super.key, required this.actions});
 
@@ -54,7 +78,12 @@ class _RibbonState extends State<Ribbon> {
           final measures = !touch && tab == EditorTab.object && shape != null
               ? geometryFields(context, controller, shape).where((f) => f.main).toList()
               : const <GeometryField>[];
-          final options = ribbonToolOptions(context, controller, tab);
+          final fit = _RibbonFit.of(MediaQuery.sizeOf(context).width, touch: touch);
+          final narrow = fit == _RibbonFit.narrow;
+          final options = ribbonToolOptions(context, controller, tab, narrow: narrow);
+          final groups = toolGroups(context, controller, tab, panels: !touch);
+          final shown = narrow ? _narrowGroups(tab) : groups.length;
+          final hidden = [for (final g in groups.skip(shown)) ...g.actions];
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -65,10 +94,15 @@ class _RibbonState extends State<Ribbon> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final group in toolGroups(context, controller, tab, panels: !touch))
+                      for (final group in groups.take(shown))
                         _RibbonGroup(
                           label: group.label,
                           children: [for (final a in group.actions) _RibbonButton(action: a)],
+                        ),
+                      if (hidden.isNotEmpty)
+                        _RibbonGroup(
+                          label: l.groupMore,
+                          children: [_RibbonButton(action: _moreAction(l, hidden))],
                         ),
                       if (measures.isNotEmpty)
                         _RibbonGroup(
@@ -92,21 +126,40 @@ class _RibbonState extends State<Ribbon> {
               _RibbonGroup(
                 label: l.layer,
                 dividerLeft: true,
-                children: [SizedBox(width: 160, child: LayerSelect(controller: controller))],
+                children: [
+                  SizedBox(
+                    width: switch (fit) {
+                      _RibbonFit.full => 160,
+                      _RibbonFit.compact => 144,
+                      _RibbonFit.narrow => 56,
+                    },
+                    child: LayerSelect(
+                      controller: controller,
+                      showSwatch: true,
+                      showName: !narrow,
+                    ),
+                  ),
+                ],
               ),
-              if (!touch && options.isEmpty)
+              if (fit == _RibbonFit.full)
                 _RibbonGroup(
-                  label: l.style,
+                  label: styleTitle(l, controller),
                   dividerLeft: true,
                   gap: 8,
                   children: [
                     StyleColorDots(controller: controller),
                     SizedBox(
-                      width: 120,
+                      width: 108,
                       child: StyleWidthField(controller: controller, label: l.lineWidth),
                     ),
-                    SizedBox(width: 120, child: StyleDashSelect(controller: controller)),
+                    SizedBox(width: 108, child: StyleDashSelect(controller: controller)),
                   ],
+                )
+              else
+                _RibbonGroup(
+                  label: l.style,
+                  dividerLeft: true,
+                  children: [StyleButton(controller: controller)],
                 ),
             ],
           );
@@ -115,6 +168,17 @@ class _RibbonState extends State<Ribbon> {
     );
   }
 }
+
+/// Os botões que não cabem na faixa estreita, num menu com nome e ícone.
+ToolAction _moreAction(AppLocalizations l, List<ToolAction> hidden) => ToolAction(
+      icon: SkIcon.more,
+      label: l.moreTools,
+      selected: hidden.any((a) => a.selected),
+      menu: [
+        for (final a in hidden)
+          SkMenuItem(a.onTap ?? () {}, a.label, icon: a.icon, enabled: a.onTap != null),
+      ],
+    );
 
 /// Rolagem horizontal que traz para a vista o grupo [revealKey] sempre que
 /// [revealFor] muda, e volta ao começo quando ele some.

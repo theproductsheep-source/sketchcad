@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../app.dart';
@@ -246,6 +248,7 @@ class SkMenuItem<T> {
     this.hint,
     this.checked,
     this.danger = false,
+    this.enabled = true,
   });
 
   final T value;
@@ -259,6 +262,7 @@ class SkMenuItem<T> {
   /// Mostra a marca de ligado; nulo quando não é uma opção de ligar.
   final bool? checked;
   final bool danger;
+  final bool enabled;
 }
 
 /// Abre um menu colado no widget de [context]: embaixo dele ou, com [above],
@@ -297,11 +301,54 @@ Future<T?> showSkMenu<T>(
         else
           PopupMenuItem<T>(
             value: item.value,
+            enabled: item.enabled,
             height: rowHeight,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: _MenuRow(item: item, colors: c),
           ),
     ],
+  );
+}
+
+/// Abre [child] numa caixa de largura [width] logo abaixo do widget de
+/// [context], alinhada à direita dele. Fecha no toque fora ou com Esc.
+Future<void> showSkPopover(BuildContext context, {required double width, required Widget child}) {
+  final box = context.findRenderObject()! as RenderBox;
+  final navigator = Navigator.of(context);
+  final overlay = navigator.overlay!.context.findRenderObject()! as RenderBox;
+  final corner = box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay);
+  final c = CadColors.of(context);
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 120),
+    transitionBuilder: (_, animation, __, child) => FadeTransition(opacity: animation, child: child),
+    pageBuilder: (context, _, __) => Stack(
+      children: [
+        Positioned(
+          top: corner.dy + 4,
+          left: math.max(corner.dx - width, 8),
+          width: width,
+          child: Container(
+            decoration: const BoxDecoration(
+              borderRadius: BorderRadius.all(Radius.circular(surfaceRadius)),
+              boxShadow: surfaceShadow,
+            ),
+            child: Material(
+              color: c.panel,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(surfaceRadius),
+                side: BorderSide(color: c.line),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: child,
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -313,7 +360,11 @@ class _MenuRow<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = item.danger ? Theme.of(context).colorScheme.error : colors.stroke;
+    final color = !item.enabled
+        ? colors.muted.withValues(alpha: 0.6)
+        : item.danger
+            ? Theme.of(context).colorScheme.error
+            : colors.stroke;
     return Semantics(
       checked: item.checked,
       child: Row(
@@ -357,6 +408,9 @@ class SkSelect<T> extends StatelessWidget {
     this.placeholder = '',
     this.leading,
     this.tooltip,
+    this.label,
+    this.showLeading = false,
+    this.showValue = true,
   });
 
   /// Valor atual; nulo mostra [placeholder].
@@ -373,12 +427,19 @@ class SkSelect<T> extends StatelessWidget {
   final Widget Function(T value)? leading;
   final String? tooltip;
 
+  /// Nome do ajuste, dentro da caixa, antes do valor.
+  final String? label;
+
+  /// Mostra na caixa a marca da opção escolhida, com ou sem o texto dela.
+  final bool showLeading;
+  final bool showValue;
+
   @override
   Widget build(BuildContext context) {
     final c = CadColors.of(context);
     final enabled = onChanged != null;
     final current = value;
-    final label = current == null ? placeholder : options[current] ?? placeholder;
+    final text = current == null ? placeholder : options[current] ?? placeholder;
     final box = Material(
       color: c.bg,
       shape: RoundedRectangleBorder(
@@ -412,9 +473,18 @@ class SkSelect<T> extends StatelessWidget {
             padding: EdgeInsets.only(left: UiMetrics.of(context).control > 40 ? 12 : 8, right: 6),
             child: Row(
               children: [
+                if (label != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Text(label!, style: SkText.label.copyWith(color: c.muted)),
+                  ),
+                if (showLeading && current != null && leading != null) ...[
+                  leading!(current),
+                  const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: Text(
-                    label,
+                    showValue ? text : '',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: SkText.body.copyWith(color: enabled ? c.stroke : c.muted),

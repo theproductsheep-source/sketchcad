@@ -467,5 +467,9 @@
   "cmdDescPaste": "Pega lo copiado con Ctrl+C",
   "cmdDescDuplicate": "Duplica la selección al lado",
   "groupTransform": "Transformar",
-  "groupClipboard": "Portapapeles"
+  "groupClipboard": "Portapapeles",
+  "styleNext": "Estilo del próximo objeto",
+  "brushPressureShort": "Presión",
+  "groupMore": "Más",
+  "moreTools": "Más herramientas"
 }
