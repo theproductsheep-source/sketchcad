@@ -173,7 +173,23 @@ class _CadCanvasState extends State<CadCanvas> {
         _c.startDraw(world);
         _c.updateDraw(_c.toWorld(focal));
         _mode = _GestureMode.draw;
-      case Tool.arc || Tool.polyline || Tool.offset || Tool.dim:
+      case Tool.move || Tool.copy || Tool.rotate || Tool.mirror || Tool.scale
+          when _c.transformPicking:
+        // Escolhendo os objetos da modificação: arrastar abre uma janela que
+        // soma à seleção.
+        _c.startMarquee(world, additive: true);
+        _c.updateMarquee(_c.toWorld(focal));
+        _mode = _GestureMode.marquee;
+      case Tool.arc ||
+            Tool.polyline ||
+            Tool.offset ||
+            Tool.dim ||
+            Tool.move ||
+            Tool.copy ||
+            Tool.rotate ||
+            Tool.mirror ||
+            Tool.scale ||
+            Tool.paste:
         _mode = _GestureMode.place;
         _lastFocal = focal;
         _c.setCursor(_c.toWorld(focal));

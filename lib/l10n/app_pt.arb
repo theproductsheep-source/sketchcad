@@ -474,5 +474,56 @@
   "layerOptions": "Opções da camada",
   "add": "Adicionar",
   "remove": "Remover",
-  "mixedValues": "Vários"
+  "mixedValues": "Vários",
+  "toolMove": "Mover",
+  "toolCopy": "Copiar",
+  "toolRotate": "Girar",
+  "toolMirror": "Espelhar",
+  "toolScale": "Escalar",
+  "actionCopyClipboard": "Copiar para a área de transferência",
+  "actionPaste": "Colar",
+  "actionDuplicate": "Duplicar",
+  "keepOriginal": "Manter original",
+  "noticeNothingSelected": "Selecione ao menos um objeto",
+  "noticeBadValue": "Valor inválido: {value}",
+  "@noticeBadValue": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeCopied": "{count, plural, =1{1 objeto copiado. Ctrl+V cola.} other{{count} objetos copiados. Ctrl+V cola.}}",
+  "@noticeCopied": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hintXfPick": "Toque nos objetos ou arraste uma janela e aperte Enter",
+  "hintXfBase": "Clique no ponto base",
+  "hintXfMoveTo": "Clique no segundo ponto, ou digite a distância (1500) ou o deslocamento (500,-200)",
+  "hintXfRotate": "Mova o cursor ou digite o ângulo em graus (45)",
+  "hintXfScale": "Digite o fator (2 ou 0,5), ou use o cursor (1 m = 1x)",
+  "hintXfMirrorFrom": "Clique no primeiro ponto do eixo",
+  "hintXfMirrorTo": "Clique no segundo ponto do eixo, ou digite o ângulo (90)",
+  "hintPastePlace": "Clique onde colar. Esc cancela",
+  "hintPendingValue": "Valor {value} guardado: clique no ponto base",
+  "@hintPendingValue": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "cmdDescMove": "Move a seleção a partir de um ponto base (ex.: move 1500)",
+  "cmdDescCopy": "Copia a seleção, repetindo até o Esc (ex.: copy 500,-200)",
+  "cmdDescRotate": "Gira a seleção em torno de um ponto (ex.: rotate 45)",
+  "cmdDescMirror": "Espelha a seleção por um eixo de dois pontos",
+  "cmdDescScale": "Muda o tamanho da seleção a partir de um ponto (ex.: scale 2)",
+  "cmdDescPaste": "Cola o que foi copiado com Ctrl+C",
+  "cmdDescDuplicate": "Duplica a seleção ao lado",
+  "groupTransform": "Transformar",
+  "groupClipboard": "Área de transferência"
 }

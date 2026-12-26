@@ -136,6 +136,32 @@ List<ToolGroup> toolGroups(
     label: l.delete,
     onTap: c.selectionCount == 0 ? null : c.deleteSelected,
   );
+  final transform = ToolGroup(l.groupTransform, [
+    tool(Tool.move),
+    tool(Tool.copy),
+    tool(Tool.rotate),
+    tool(Tool.mirror),
+    tool(Tool.scale),
+  ]);
+  final hasSelection = c.selectionCount > 0;
+  final clipboard = ToolGroup(l.groupClipboard, [
+    ToolAction(
+      icon: SkIcon.clipboardCopy,
+      label: l.actionCopyClipboard,
+      onTap: hasSelection ? c.copySelection : null,
+    ),
+    ToolAction(
+      icon: SkIcon.paste,
+      label: l.actionPaste,
+      selected: c.tool == Tool.paste,
+      onTap: c.clipboardCount > 0 ? c.startPaste : null,
+    ),
+    ToolAction(
+      icon: SkIcon.duplicate,
+      label: l.actionDuplicate,
+      onTap: hasSelection ? c.duplicateSelection : null,
+    ),
+  ]);
   final isPolyline = c.selected is PolylineShape;
   final vertices = ToolGroup(l.propVertices, [
     ToolAction(
@@ -209,7 +235,9 @@ List<ToolGroup> toolGroups(
       ];
     case EditorTab.modify:
       return [
+        transform,
         ToolGroup(l.groupAdjust, [offset]),
+        clipboard,
         vertices,
         ToolGroup(l.delete, [delete]),
       ];
@@ -280,7 +308,9 @@ List<ToolGroup> toolGroups(
       ];
     case EditorTab.object:
       return [
-        ToolGroup(l.tabModify, [offset]),
+        transform,
+        ToolGroup(l.groupAdjust, [offset]),
+        clipboard,
         if (isPolyline) vertices,
         ToolGroup(l.delete, [delete]),
       ];

@@ -85,7 +85,18 @@ class _CommandLineState extends State<CommandLine> {
     if (!widget.floating) {
       _portal.show();
       _c.addListener(_onController);
+    } else {
+      _takeSeed();
     }
+  }
+
+  /// O número que abriu a barra (digitado durante a modificação) já entra
+  /// no campo.
+  void _takeSeed() {
+    final seed = _c.commandBarSeed;
+    if (seed == null) return;
+    _c.commandBarSeed = null;
+    _setText(seed);
   }
 
   @override
@@ -98,6 +109,7 @@ class _CommandLineState extends State<CommandLine> {
 
   void _onController() {
     if (_c.commandBarOpen && !_focus.hasFocus) _focus.requestFocus();
+    if (_c.commandBarOpen) _takeSeed();
   }
 
   void _onFocus() {

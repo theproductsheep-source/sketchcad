@@ -138,8 +138,7 @@ void paintShape(
     case LineShape line:
       canvas.drawLine(toScreen(line.a), toScreen(line.b), paint);
     case RectShape rect:
-      final o = toScreen(rect.origin);
-      canvas.drawRect(Rect.fromLTWH(o.dx, o.dy, rect.width * scale, rect.height * scale), paint);
+      canvas.drawPath(Path()..addPolygon([for (final p in rect.corners) toScreen(p)], true), paint);
     case CircleShape circle:
       canvas.drawCircle(toScreen(circle.center), circle.radius * scale, paint);
   }
@@ -155,8 +154,7 @@ Path shapePath(Shape shape, ToScreen toScreen, double scale) {
         ..moveTo(a.dx, a.dy)
         ..lineTo(b.dx, b.dy);
     case RectShape rect:
-      final o = toScreen(rect.origin);
-      path.addRect(Rect.fromLTWH(o.dx, o.dy, rect.width * scale, rect.height * scale));
+      path.addPolygon([for (final p in rect.corners) toScreen(p)], true);
     case CircleShape circle:
       path.addOval(Rect.fromCircle(center: toScreen(circle.center), radius: circle.radius * scale));
     case ArcShape arc:

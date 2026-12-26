@@ -17,6 +17,8 @@ import 'tool_actions.dart';
 String? toolHint(AppLocalizations l, EditorController c) => switch (c.tool) {
       Tool.brush => l.brushHint,
       Tool.perspective => l.perspHint,
+      final tool when tool.isTransform && c.pendingTransformValue != null && !c.transformPicking =>
+        l.hintPendingValue(c.pendingTransformValue!),
       final tool when tool.isClickTool => hintText(l, c.hint),
       _ => null,
     };
@@ -50,6 +52,13 @@ Widget _polylineFinish(AppLocalizations l, EditorController c) => FilledButton(
 Widget _polylineClose(AppLocalizations l, EditorController c) => OutlinedButton(
       onPressed: c.canClosePolyline ? () => c.finishPolyline(closed: true) : null,
       child: Text(l.polyClose),
+    );
+
+/// Na fase de seleção da modificação: segue para o ponto base (o Enter faz o
+/// mesmo no teclado).
+Widget _transformPickDone(AppLocalizations l, EditorController c) => FilledButton(
+      onPressed: c.selectionCount > 0 ? c.confirmTransformPick : null,
+      child: Text(l.polyFinish),
     );
 
 Widget _brushWidth(AppLocalizations l, EditorController c) => _LabeledSlider(
@@ -169,7 +178,13 @@ List<Widget> ribbonToolOptions(BuildContext context, EditorController c, EditorT
           choice(dimKindIcon(kind), dimKindLabel(l, kind), c.dimKind == kind,
               () => c.setDimKind(kind)),
       ];
-    case Tool.select || Tool.line || Tool.rect || Tool.circle || Tool.pan:
+    case Tool.move || Tool.copy || Tool.rotate || Tool.mirror || Tool.scale:
+      return [
+        if (c.transformPicking) _transformPickDone(l, c),
+        if (c.tool != Tool.copy)
+          choice(SkIcon.keepOriginal, l.keepOriginal, c.keepOriginal, c.toggleKeepOriginal),
+      ];
+    case Tool.select || Tool.line || Tool.rect || Tool.circle || Tool.pan || Tool.paste:
       return const [];
   }
 }
@@ -230,7 +245,12 @@ List<Widget> _phoneToolOptions(AppLocalizations l, EditorController c) {
         for (final kind in DimKind.values)
           toggle(dimKindLabel(l, kind), c.dimKind == kind, () => c.setDimKind(kind)),
       ];
-    case Tool.select || Tool.line || Tool.rect || Tool.circle || Tool.pan:
+    case Tool.move || Tool.copy || Tool.rotate || Tool.mirror || Tool.scale:
+      return [
+        if (c.transformPicking) _transformPickDone(l, c),
+        if (c.tool != Tool.copy) toggle(l.keepOriginal, c.keepOriginal, c.toggleKeepOriginal),
+      ];
+    case Tool.select || Tool.line || Tool.rect || Tool.circle || Tool.pan || Tool.paste:
       return const [];
   }
 }

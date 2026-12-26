@@ -37,18 +37,23 @@ class CadPainter extends CustomPainter {
     // Objetos, na ordem de criação.
     final doc = c.document;
     final labeler = dimLabeler(doc.unit, locale);
+    final xfPreview = c.transformPreview;
+    // Movendo sem manter o original: o original fica apagado sob a prévia.
+    final dimOriginals = xfPreview.isNotEmpty && c.tool != Tool.paste && !c.keepsOriginal;
     for (final shape in doc.visibleShapes) {
+      final faded = dimOriginals && c.isSelected(shape.id);
+      final color = shapeColor(colors, doc, shape);
       final paint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = shapeWidth(doc, shape)
         ..strokeCap = StrokeCap.round
-        ..color = shapeColor(colors, doc, shape);
+        ..color = faded ? color.withValues(alpha: color.a * 0.3) : color;
       drawShape(canvas, shape, toScreen, c.scale, paint, shape.style.dash, labeler: labeler);
     }
 
     // Seleção: contorno em destaque e, nas formas fechadas, um fundo leve.
     final tint = Paint()..color = colors.accentTint;
-    for (final shape in c.selectedShapes) {
+    for (final shape in dimOriginals ? const <Shape>[] : c.selectedShapes) {
       if (!doc.isLayerVisible(shape.layer)) continue;
       final closed = shape is RectShape ||
           shape is CircleShape ||
@@ -114,6 +119,31 @@ class CadPainter extends CustomPainter {
       paintShape(canvas, draft, toScreen, c.scale, draftPaint, labeler: labeler);
     } else if (draft != null) {
       paintDashed(canvas, shapePath(draft, toScreen, c.scale), draftPaint);
+    }
+
+    // Prévia de mover, copiar, girar, espelhar, escalar e colar.
+    if (xfPreview.isNotEmpty) {
+      final ghost = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round
+        ..color = colors.accent;
+      for (final shape in xfPreview) {
+        drawShape(canvas, shape, toScreen, c.scale, ghost, shape.style.dash, labeler: labeler);
+      }
+    }
+    final base = c.transformBase;
+    if (base != null) {
+      final b = toScreen(base);
+      final cur = c.cursor;
+      if (cur != null) {
+        final rubber = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = colors.accent;
+        paintDashed(canvas, Path()..moveTo(b.dx, b.dy)..lineTo(toScreen(cur).dx, toScreen(cur).dy), rubber);
+      }
+      canvas.drawCircle(b, 4, Paint()..color = colors.accent);
     }
 
     // Pontos já clicados (arco, polilinha, cota).

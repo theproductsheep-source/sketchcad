@@ -142,6 +142,71 @@ class ShapeStyle {
 /// Segmento de reta (início, fim).
 typedef Segment = (Vec2, Vec2);
 
+/// Gira o vetor [v] pelo ângulo [a] (radianos, anti-horário na tela, com Y
+/// para baixo).
+Vec2 rotateVec(Vec2 v, double a) {
+  final c = math.cos(a);
+  final s = math.sin(a);
+  return Vec2(v.x * c + v.y * s, -v.x * s + v.y * c);
+}
+
+/// Transformação do plano usada por mover, girar, escalar e espelhar.
+///
+/// Os ângulos seguem a convenção do app: radianos, anti-horário na tela
+/// (0 = direita), com o eixo Y da tela para baixo.
+class Transform2D {
+  const Transform2D._(this._map, this._angle, this.flips, this.scale);
+
+  /// Deslocamento por [d].
+  factory Transform2D.translate(Vec2 d) =>
+      Transform2D._((p) => p + d, (t) => t, false, 1);
+
+  /// Giro de [angle] em torno de [center].
+  factory Transform2D.rotate(Vec2 center, double angle) => Transform2D._(
+        (p) => center + rotateVec(p - center, angle),
+        (t) => t + angle,
+        false,
+        1,
+      );
+
+  /// Escala uniforme por [factor] (maior que zero) a partir de [center].
+  factory Transform2D.scaleAbout(Vec2 center, double factor) => Transform2D._(
+        (p) => center + (p - center) * factor,
+        (t) => t,
+        false,
+        factor,
+      );
+
+  /// Espelho no eixo que passa por [a] e [b].
+  factory Transform2D.mirror(Vec2 a, Vec2 b) {
+    final phi = angleOf(a, b);
+    final u = Vec2(math.cos(phi), -math.sin(phi));
+    return Transform2D._(
+      (p) {
+        final d = p - a;
+        return a + u * (2 * d.dot(u)) - d;
+      },
+      (t) => 2 * phi - t,
+      true,
+      1,
+    );
+  }
+
+  final Vec2 Function(Vec2) _map;
+  final double Function(double) _angle;
+
+  /// Inverte a orientação (espelho).
+  final bool flips;
+
+  /// Fator de escala dos comprimentos.
+  final double scale;
+
+  Vec2 apply(Vec2 p) => _map(p);
+
+  /// Novo ângulo de uma direção que tinha o ângulo [t].
+  double mapAngle(double t) => _angle(t);
+}
+
 /// Verdadeiro se o segmento [a]-[b] toca ou atravessa a caixa [box].
 bool segmentIntersectsBox(Vec2 a, Vec2 b, BBox box) {
   var t0 = 0.0;
@@ -282,6 +347,9 @@ sealed class Shape {
 
   Shape translated(Vec2 delta);
 
+  /// Cópia com o mesmo id, levada pela transformação [t].
+  Shape transformed(Transform2D t);
+
   /// Move a alça [index] para [to]. Alças que não mudam a forma por si só
   /// (como o ponto médio da linha) devolvem o próprio objeto.
   Shape moveHandle(int index, Vec2 to);
@@ -323,6 +391,7 @@ sealed class Shape {
           origin: Vec2.fromJson(json['o']),
           width: (json['w'] as num).toDouble(),
           height: (json['h'] as num).toDouble(),
+          angle: (json['rot'] as num?)?.toDouble() ?? 0,
         );
       case 'circle':
         return CircleShape(
@@ -437,6 +506,9 @@ class LineShape extends Shape {
   Shape translated(Vec2 d) => withPoints(a + d, b + d);
 
   @override
+  Shape transformed(Transform2D t) => withPoints(t.apply(a), t.apply(b));
+
+  @override
   Shape moveHandle(int index, Vec2 to) => switch (index) {
         0 => withPoints(to, b),
         1 => withPoints(a, to),
@@ -472,42 +544,88 @@ class RectShape extends Shape {
     required this.origin,
     required this.width,
     required this.height,
+    this.angle = 0,
   });
 
-  /// Cria um retângulo normalizado a partir de dois cantos opostos.
+  /// Cria um retângulo normalizado a partir de dois cantos opostos, girado
+  /// por [angle] (os cantos são lidos nesse sistema girado).
   factory RectShape.fromCorners({
     required String id,
     required int layer,
     ShapeStyle style = const ShapeStyle(),
     required Vec2 p,
     required Vec2 q,
-  }) =>
-      RectShape(
-        id: id,
-        layer: layer,
-        style: style,
-        origin: Vec2(math.min(p.x, q.x), math.min(p.y, q.y)),
-        width: (p.x - q.x).abs(),
-        height: (p.y - q.y).abs(),
-      );
+    double angle = 0,
+  }) {
+    final lp = rotateVec(p, -angle);
+    final lq = rotateVec(q, -angle);
+    return RectShape(
+      id: id,
+      layer: layer,
+      style: style,
+      origin: rotateVec(Vec2(math.min(lp.x, lq.x), math.min(lp.y, lq.y)), angle),
+      width: (lp.x - lq.x).abs(),
+      height: (lp.y - lq.y).abs(),
+      angle: angle,
+    );
+  }
 
-  /// Canto superior esquerdo.
+  /// Canto "superior esquerdo" no sistema do próprio retângulo.
   final Vec2 origin;
   final double width;
   final double height;
+
+  /// Giro em radianos, anti-horário na tela, em torno de [origin].
+  final double angle;
+
+  bool get isRotated => angle.abs() > 1e-12;
+
+  /// Ângulo em graus, de -180 a 180, anti-horário na tela.
+  double get angleDegrees {
+    var d = angle * 180 / math.pi;
+    d = (d + 180) % 360;
+    if (d < 0) d += 360;
+    return d - 180;
+  }
+
+  RectShape copyRect({Vec2? origin, double? width, double? height, double? angle}) => RectShape(
+        id: id,
+        layer: layer,
+        style: style,
+        origin: origin ?? this.origin,
+        width: width ?? this.width,
+        height: height ?? this.height,
+        angle: angle ?? this.angle,
+      );
+
+  /// Ponto ([x], [y]) no sistema do retângulo, levado para o desenho.
+  Vec2 local(double x, double y) => origin + rotateVec(Vec2(x, y), angle);
 
   @override
   String get kind => 'rect';
 
   @override
-  BBox get bounds => BBox(origin.x, origin.y, width, height);
+  BBox get bounds {
+    if (!isRotated) return BBox(origin.x, origin.y, width, height);
+    final c = corners;
+    var minX = c.first.x, maxX = c.first.x, minY = c.first.y, maxY = c.first.y;
+    for (final p in c) {
+      minX = math.min(minX, p.x);
+      maxX = math.max(maxX, p.x);
+      minY = math.min(minY, p.y);
+      maxY = math.max(maxY, p.y);
+    }
+    return BBox(minX, minY, maxX - minX, maxY - minY);
+  }
 
   List<Vec2> get corners => [
         origin,
-        Vec2(origin.x + width, origin.y),
-        Vec2(origin.x + width, origin.y + height),
-        Vec2(origin.x, origin.y + height),
+        local(width, 0),
+        local(width, height),
+        local(0, height),
       ];
+
+  Vec2 get center => local(width / 2, height / 2);
 
   @override
   List<Vec2> get endpoints => corners;
@@ -519,7 +637,7 @@ class RectShape extends Shape {
   }
 
   @override
-  List<Vec2> get centers => [Vec2(origin.x + width / 2, origin.y + height / 2)];
+  List<Vec2> get centers => [center];
 
   @override
   List<Segment> get segments {
@@ -531,20 +649,25 @@ class RectShape extends Shape {
   List<Vec2> get handles => corners;
 
   @override
-  Shape translated(Vec2 d) => RectShape(
-        id: id,
-        layer: layer,
-        style: style,
-        origin: origin + d,
-        width: width,
-        height: height,
-      );
+  Shape translated(Vec2 d) => copyRect(origin: origin + d);
+
+  @override
+  Shape transformed(Transform2D t) {
+    final a = t.mapAngle(angle);
+    final w = width * t.scale;
+    final h = height * t.scale;
+    var o = t.apply(origin);
+    // No espelho, o lado que era "para baixo" passa a ser "para cima".
+    if (t.flips) o = o - rotateVec(Vec2(0, h), a);
+    return copyRect(origin: o, width: w, height: h, angle: a);
+  }
 
   @override
   Shape moveHandle(int index, Vec2 to) {
     if (index < 0 || index > 3) return this;
     final opposite = corners[(index + 2) % 4];
-    return RectShape.fromCorners(id: id, layer: layer, style: style, p: to, q: opposite);
+    return RectShape.fromCorners(
+        id: id, layer: layer, style: style, p: to, q: opposite, angle: angle);
   }
 
   @override
@@ -555,6 +678,7 @@ class RectShape extends Shape {
         origin: origin,
         width: width,
         height: height,
+        angle: angle,
       );
 
   @override
@@ -582,6 +706,7 @@ class RectShape extends Shape {
         'o': origin.toJson(),
         'w': width,
         'h': height,
+        if (isRotated) 'rot': angle,
       };
 }
 
@@ -628,6 +753,10 @@ class CircleShape extends Shape {
   @override
   Shape translated(Vec2 d) =>
       CircleShape(id: id, layer: layer, style: style, center: center + d, radius: radius);
+
+  @override
+  Shape transformed(Transform2D t) => CircleShape(
+      id: id, layer: layer, style: style, center: t.apply(center), radius: radius * t.scale);
 
   @override
   Shape moveHandle(int index, Vec2 to) => CircleShape(
@@ -850,6 +979,15 @@ class ArcShape extends Shape {
   Shape translated(Vec2 d) => withParams(center: center + d);
 
   @override
+  Shape transformed(Transform2D t) => withParams(
+        center: t.apply(center),
+        radius: radius * t.scale,
+        // O espelho inverte o sentido: o fim vira o início.
+        start: normalizeAngle(t.mapAngle(t.flips ? end : start)),
+        end: normalizeAngle(t.mapAngle(t.flips ? start : end)),
+      );
+
+  @override
   Shape moveHandle(int index, Vec2 to) {
     final s = startPoint, e = endPoint, m = midPoint;
     final ArcShape? result = switch (index) {
@@ -990,6 +1128,9 @@ class PolylineShape extends Shape {
   Shape translated(Vec2 d) => withPoints([for (final p in points) p + d]);
 
   @override
+  Shape transformed(Transform2D t) => withPoints([for (final p in points) t.apply(p)]);
+
+  @override
   Shape moveHandle(int index, Vec2 to) {
     if (index < 0 || index >= points.length) return this;
     return withPoints(List<Vec2>.of(points)..[index] = to);
@@ -1102,6 +1243,15 @@ class FreehandShape extends Shape {
         layer: layer,
         style: style,
         points: [for (final p in points) p + d],
+        pressures: pressures,
+      );
+
+  @override
+  Shape transformed(Transform2D t) => FreehandShape(
+        id: id,
+        layer: layer,
+        style: style,
+        points: [for (final p in points) t.apply(p)],
         pressures: pressures,
       );
 
@@ -1480,6 +1630,34 @@ class DimensionShape extends Shape {
         DimKind.angular => [p1, p2, p3 ?? p2, place],
         _ => [p1, p2, place],
       };
+
+  @override
+  Shape transformed(Transform2D t) {
+    var kind = dimKind;
+    var q2 = p2;
+    if (kind == DimKind.horizontal || kind == DimKind.vertical) {
+      // A cota horizontal mede ao longo de X; a vertical, ao longo de Y.
+      final axis = kind == DimKind.horizontal ? 0.0 : math.pi / 2;
+      final turned = normalizeAngle(t.mapAngle(axis)) % math.pi;
+      bool near(double a) => (turned - a).abs() < 1e-9 || (turned - a - math.pi).abs() < 1e-9;
+      if (near(0)) {
+        kind = DimKind.horizontal;
+      } else if (near(math.pi / 2)) {
+        kind = DimKind.vertical;
+      } else {
+        // Fora dos eixos, vira cota alinhada com a mesma medida.
+        q2 = dimKind == DimKind.horizontal ? Vec2(p2.x, p1.y) : Vec2(p1.x, p2.y);
+        kind = DimKind.aligned;
+      }
+    }
+    return copyDim(
+      dimKind: kind,
+      p1: t.apply(p1),
+      p2: t.apply(q2),
+      p3: p3 == null ? null : t.apply(p3!),
+      place: t.apply(place),
+    );
+  }
 
   @override
   Shape translated(Vec2 d) => copyDim(

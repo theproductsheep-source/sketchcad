@@ -250,6 +250,10 @@ String _svgShape(ExportContext ctx, Shape s) {
       return '<line x1="${fmtNum(line.a.x)}" y1="${fmtNum(line.a.y)}" '
           'x2="${fmtNum(line.b.x)}" y2="${fmtNum(line.b.y)}" $stroke/>';
     case RectShape rect:
+      if (rect.isRotated) {
+        final pts = [for (final p in rect.corners) '${fmtNum(p.x)},${fmtNum(p.y)}'].join(' ');
+        return '<polygon points="$pts" $stroke/>';
+      }
       return '<rect x="${fmtNum(rect.origin.x)}" y="${fmtNum(rect.origin.y)}" '
           'width="${fmtNum(rect.width)}" height="${fmtNum(rect.height)}" $stroke/>';
     case CircleShape circle:
@@ -476,16 +480,7 @@ String buildDxf(ExportContext ctx, {List<Segment> extraGuides = const []}) {
       case LineShape l:
         line(l, l.a, l.b);
       case RectShape r:
-        polyline(
-          r,
-          [
-            r.origin,
-            Vec2(r.origin.x + r.width, r.origin.y),
-            Vec2(r.origin.x + r.width, r.origin.y + r.height),
-            Vec2(r.origin.x, r.origin.y + r.height),
-          ],
-          true,
-        );
+        polyline(r, r.corners, true);
       case CircleShape c:
         header('CIRCLE', c);
         g(10, x(c.center.x));

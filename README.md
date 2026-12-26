@@ -129,7 +129,7 @@ test/                     unidades, geometria, comandos, ferramentas, editor, bi
 | Seleção por caixa | arrastar numa área vazia | idem: da esquerda para a direita pega o que está inteiro dentro; da direita para a esquerda pega também o que toca |
 | Excluir a seleção | lixeira na barra do topo | Delete, Backspace ou a lixeira na barra do topo |
 | Editar pontos | arrastar as alças do objeto selecionado | idem; a alça redonda no meio da linha cria um vértice novo |
-| Mover a vista | dois dedos, ou ferramenta Mover | ferramenta Mover (H) ou botão do meio do mouse |
+| Mover a vista | dois dedos, ou ferramenta Mover vista | ferramenta Mover vista (H) ou botão do meio do mouse |
 | Zoom | pinça | roda do mouse |
 
 ### Barra de comandos
@@ -150,6 +150,16 @@ página **Comandos** da tela inicial (também em `?` na barra).
 - **Offset (O):** informe a distância (`offset 20` ou o campo na faixa de ferramentas), clique no objeto e
   no lado desejado. Vale para linha, retângulo, círculo, arco e polilinha (cantos em esquadro).
   Casos que se cruzariam sozinhos mostram um aviso na primeira versão.
+- **Mover (M), Copiar (Shift+C), Girar (Shift+R), Espelhar (Shift+M) e Escalar (S):** com objetos
+  selecionados, clique no ponto base e no segundo ponto, vendo a prévia. Sem seleção, a ferramenta
+  pede os objetos (toque ou janela) e Enter. Também dá para digitar o valor depois do ponto base:
+  distância na direção do cursor (`1500`), deslocamento (`500,-200` ou `500;-200`, Y para cima),
+  ângulo em graus no sentido anti-horário (`45`) e fator (`2` ou `0,5`); pelo cursor, 1 m vale 1x.
+  `rotate 45` digitado antes guarda o valor para depois do ponto base. **Manter original**, na
+  faixa, faz uma cópia em vez de mover (no Espelhar ele já vem ligado); o Copiar repete até o Esc.
+  O retângulo gira sem virar polilinha e ganha o campo Ângulo nas propriedades.
+- **Ctrl+C, Ctrl+V e Ctrl+D:** copiar, colar (o colado segue o cursor até o clique) e duplicar ao
+  lado. Também nos botões da aba Modificar e nos comandos `paste` e `duplicate`.
 - **Cotas (D):** alinhada, horizontal, vertical, raio, diâmetro e angular. Cada cota é um objeto
   próprio e, por enquanto, **não acompanha** o objeto medido se ele for movido.
 
@@ -159,12 +169,11 @@ configurações (no tablet e no celular, as configurações do editor ficam no m
 ## O que ainda não existe
 
 1. **Exportar PDF** (DXF, SVG e PNG já funcionam).
-2. **Modificar:** copiar e colar, mover com ponto base, girar, espelhar e escalar (lote 4).
-3. **Precisão:** medida digitada ao desenhar, rastreamento polar e snaps novos (lote 5).
-4. **Aparar, estender, concordância, chanfro** e blocos reutilizáveis (lote 6).
-5. Ferramenta de **texto** e cotas associadas ao objeto medido.
-6. **Restrições** e múltiplas folhas.
-7. Ajuste fino de **desempenho** para milhares de objetos (estrutura espacial).
+2. **Precisão:** medida digitada ao desenhar, rastreamento polar e snaps novos (lote 5).
+3. **Aparar, estender, concordância, chanfro** e blocos reutilizáveis (lote 6).
+4. Ferramenta de **texto** e cotas associadas ao objeto medido.
+5. **Restrições** e múltiplas folhas.
+6. Ajuste fino de **desempenho** para milhares de objetos (estrutura espacial).
 
 ## Arquivos, exportação e limites
 

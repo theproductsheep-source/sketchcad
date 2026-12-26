@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sketchcad/app.dart';
@@ -157,6 +158,49 @@ void main() {
       expect(find.text('Clique no ponto inicial'), findsOneWidget);
     });
   }
+
+  for (final size in const [Size(1100, 700), Size(1280, 800), Size(800, 1280), Size(412, 915)]) {
+    testWidgets('$size: a aba Modificar cabe e as ferramentas novas funcionam', (tester) async {
+      await openHome(tester, size);
+      final controller = await openPlan(tester);
+      final tab = find.descendant(of: find.byType(Ribbon), matching: find.text('Modificar'));
+      if (tab.evaluate().isEmpty) return; // o celular mostra as abas de outro jeito
+      await tester.tap(tab.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Girar').first);
+      await tester.pumpAndSettle();
+      expect(controller.tool, Tool.rotate);
+      expect(controller.transformPicking, isTrue);
+      expect(find.text('Manter original').evaluate().isNotEmpty ||
+          find.byTooltip('Manter original').evaluate().isNotEmpty, isTrue);
+      controller.select(controller.document.shapes.first.id);
+      await tester.pumpAndSettle();
+      controller.copySelection();
+      await tester.pumpAndSettle();
+    }, variant: desktop);
+  }
+
+  testWidgets('computador: um número digitado no mover abre a linha de comando com ele', (tester) async {
+    await openHome(tester, const Size(1440, 900));
+    final controller = await openPlan(tester);
+    final shape = controller.document.shapes.first;
+    controller.select(shape.id);
+    controller.setTool(Tool.move);
+    controller.clickAt(const Vec2(0, 0));
+    controller.setCursor(const Vec2(10, 0));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
+    await tester.pumpAndSettle();
+    expect(controller.commandBarOpen, isTrue);
+    final field = find.descendant(of: find.byType(CommandLine), matching: find.byType(TextField));
+    expect(tester.widget<TextField>(field).controller!.text, '5');
+    await tester.enterText(field, '500');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(controller.tool, Tool.select);
+    final moved = controller.shapeById(shape.id)!;
+    expect(moved.bounds.x, closeTo(shape.bounds.x + 500, 1e-6));
+  }, variant: desktop);
 
   testWidgets('novo desenho usa o nome digitado', (tester) async {
     await openHome(tester, const Size(1280, 800));

@@ -40,7 +40,9 @@ OffsetResult offsetShape(Shape source, double distance, Vec2 side, {required Str
         b: line.b + shift,
       ));
     case RectShape rect:
-      final inside = rect.bounds.contains(side);
+      // O lado é lido no sistema do próprio retângulo (ele pode estar girado).
+      final ls = rotateVec(side - rect.origin, -rect.angle);
+      final inside = ls.x >= 0 && ls.x <= rect.width && ls.y >= 0 && ls.y <= rect.height;
       final w = inside ? rect.width - 2 * distance : rect.width + 2 * distance;
       final h = inside ? rect.height - 2 * distance : rect.height + 2 * distance;
       if (w <= 1e-9 || h <= 1e-9) return const OffsetResult.fail(OffsetError.tooSmall);
@@ -49,9 +51,10 @@ OffsetResult offsetShape(Shape source, double distance, Vec2 side, {required Str
         id: id,
         layer: source.layer,
         style: source.style,
-        origin: Vec2(rect.origin.x + shift, rect.origin.y + shift),
+        origin: rect.local(shift, shift),
         width: w,
         height: h,
+        angle: rect.angle,
       ));
     case CircleShape circle:
       final inside = side.distanceTo(circle.center) < circle.radius;
