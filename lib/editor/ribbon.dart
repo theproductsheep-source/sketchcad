@@ -231,6 +231,7 @@ class _RibbonButton extends StatelessWidget {
   Widget build(BuildContext context) => SkIconButton(
         icon: action.icon,
         tooltip: action.label,
+        action: action.shortcut,
         size: UiMetrics.of(context).toolButton,
         selected: action.selected,
         chevron: action.menu != null,

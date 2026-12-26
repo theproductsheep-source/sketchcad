@@ -86,4 +86,14 @@ void main() {
     final store = await makeStore({'settings.shortcuts': 'não é json'});
     expect(store.allDefault, isTrue);
   });
+
+  test('ação nova não toma a tecla que a pessoa já usa em outra', () async {
+    const altE = KeyCombo(LogicalKeyboardKey.keyE, alt: true);
+    final store = await makeStore({
+      'settings.shortcuts': '{"toolLine":["${altE.serialize()}"]}',
+    });
+    expect(store.actionFor(altE), AppAction.toolLine);
+    expect(store.bindingsOf(AppAction.toggleEndpoint), isEmpty);
+    expect(store.bindingsOf(AppAction.toggleMidpoint), isNotEmpty);
+  });
 }

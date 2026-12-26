@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/geometry.dart';
 import '../core/perspective.dart';
+import '../core/shortcuts.dart';
 import '../l10n/app_localizations.dart';
 import '../ui/controls.dart';
 import '../ui/labels.dart';
@@ -69,6 +70,7 @@ class ToolAction {
     this.onTap,
     this.menu,
     this.selected = false,
+    this.shortcut,
   });
 
   final SkIcon icon;
@@ -78,6 +80,9 @@ class ToolAction {
   final VoidCallback? onTap;
   final List<SkMenuItem<VoidCallback>>? menu;
   final bool selected;
+
+  /// Ação que faz o mesmo pelo teclado: o atalho dela aparece na dica.
+  final AppAction? shortcut;
 
   bool get enabled => onTap != null || menu != null;
 
@@ -108,6 +113,37 @@ SkIcon dimKindIcon(DimKind kind) => switch (kind) {
       DimKind.angular => SkIcon.dimAngular,
     };
 
+/// Ação do teclado que escolhe o tipo de cota [kind].
+AppAction dimShortcut(DimKind kind) => switch (kind) {
+      DimKind.aligned => AppAction.dimAligned,
+      DimKind.horizontal => AppAction.dimHorizontal,
+      DimKind.vertical => AppAction.dimVertical,
+      DimKind.radius => AppAction.dimRadius,
+      DimKind.diameter => AppAction.dimDiameter,
+      DimKind.angular => AppAction.dimAngular,
+    };
+
+/// Ação do teclado que ativa a ferramenta [t].
+AppAction toolShortcut(Tool t) => switch (t) {
+      Tool.select => AppAction.toolSelect,
+      Tool.line => AppAction.toolLine,
+      Tool.rect => AppAction.toolRect,
+      Tool.circle => AppAction.toolCircle,
+      Tool.arc => AppAction.toolArc,
+      Tool.polyline => AppAction.toolPolyline,
+      Tool.brush => AppAction.toolBrush,
+      Tool.perspective => AppAction.toolPerspective,
+      Tool.offset => AppAction.toolOffset,
+      Tool.dim => AppAction.toolDimension,
+      Tool.pan => AppAction.toolPan,
+      Tool.move => AppAction.toolMove,
+      Tool.copy => AppAction.toolCopy,
+      Tool.rotate => AppAction.toolRotate,
+      Tool.mirror => AppAction.toolMirror,
+      Tool.scale => AppAction.toolScale,
+      Tool.paste => AppAction.paste,
+    };
+
 /// Os botões da aba [tab]. É a mesma lista para o computador, o tablet e o
 /// celular; [panels] inclui os botões dos painéis fixos do computador.
 List<ToolGroup> toolGroups(
@@ -123,6 +159,7 @@ List<ToolGroup> toolGroups(
         label: label ?? toolLabel(l, t),
         selected: c.tool == t,
         onTap: () => c.setTool(t),
+        shortcut: toolShortcut(t),
       );
 
   final offset = ToolAction(
@@ -130,11 +167,13 @@ List<ToolGroup> toolGroups(
     label: l.toolOffset,
     selected: c.tool == Tool.offset,
     onTap: c.startOffset,
+    shortcut: AppAction.toolOffset,
   );
   final delete = ToolAction(
     icon: SkIcon.delete,
     label: l.delete,
     onTap: c.selectionCount == 0 ? null : c.deleteSelected,
+    shortcut: AppAction.deleteSelection,
   );
   final transform = ToolGroup(l.groupTransform, [
     tool(Tool.move),
@@ -149,17 +188,20 @@ List<ToolGroup> toolGroups(
       icon: SkIcon.clipboardCopy,
       label: l.actionCopyClipboard,
       onTap: hasSelection ? c.copySelection : null,
+      shortcut: AppAction.copyClipboard,
     ),
     ToolAction(
       icon: SkIcon.paste,
       label: l.actionPaste,
       selected: c.tool == Tool.paste,
       onTap: c.clipboardCount > 0 ? c.startPaste : null,
+      shortcut: AppAction.paste,
     ),
     ToolAction(
       icon: SkIcon.duplicate,
       label: l.actionDuplicate,
       onTap: hasSelection ? c.duplicateSelection : null,
+      shortcut: AppAction.duplicate,
     ),
   ]);
   final isPolyline = c.selected is PolylineShape;
@@ -168,11 +210,13 @@ List<ToolGroup> toolGroups(
       icon: SkIcon.vertexAdd,
       label: l.vertexAdd,
       onTap: isPolyline ? c.insertVertex : null,
+      shortcut: AppAction.vertexInsert,
     ),
     ToolAction(
       icon: SkIcon.vertexRemove,
       label: l.vertexRemove,
       onTap: c.canRemoveVertex ? c.removeVertex : null,
+      shortcut: AppAction.vertexRemove,
     ),
   ]);
   final perspective = c.perspective;
@@ -197,6 +241,7 @@ List<ToolGroup> toolGroups(
             icon: SkIcon.arc,
             label: l.toolArc,
             selected: c.tool == Tool.arc,
+            shortcut: AppAction.toolArc,
             menu: [
               for (final center in [false, true])
                 SkMenuItem(
@@ -217,6 +262,7 @@ List<ToolGroup> toolGroups(
             icon: SkIcon.perspective,
             label: l.toolPerspective,
             selected: c.tool == Tool.perspective,
+            shortcut: AppAction.toolPerspective,
             menu: [
               for (final mode in PerspectiveMode.values)
                 SkMenuItem(
@@ -250,19 +296,41 @@ List<ToolGroup> toolGroups(
               label: dimKindLabel(l, kind),
               selected: c.tool == Tool.dim && c.dimKind == kind,
               onTap: () => c.setDimKind(kind),
+              shortcut: dimShortcut(kind),
             ),
         ]),
         ToolGroup(l.shortcutGroupSnap, [
           for (final s in snapKinds(l, c))
-            ToolAction(icon: s.icon, label: s.label, selected: s.on, onTap: s.toggle),
+            ToolAction(
+              icon: s.icon,
+              label: s.label,
+              selected: s.on,
+              onTap: s.toggle,
+              shortcut: s.shortcut,
+            ),
         ]),
       ];
     case EditorTab.view:
       return [
         ToolGroup(l.groupZoom, [
-          ToolAction(icon: SkIcon.zoomIn, label: l.zoomIn, onTap: () => c.zoomBy(1.25)),
-          ToolAction(icon: SkIcon.zoomOut, label: l.zoomOut, onTap: () => c.zoomBy(0.8)),
-          ToolAction(icon: SkIcon.fit, label: l.fitView, onTap: () => c.fit(c.viewSize)),
+          ToolAction(
+            icon: SkIcon.zoomIn,
+            label: l.zoomIn,
+            onTap: () => c.zoomBy(1.25),
+            shortcut: AppAction.zoomIn,
+          ),
+          ToolAction(
+            icon: SkIcon.zoomOut,
+            label: l.zoomOut,
+            onTap: () => c.zoomBy(0.8),
+            shortcut: AppAction.zoomOut,
+          ),
+          ToolAction(
+            icon: SkIcon.fit,
+            label: l.fitView,
+            onTap: () => c.fit(c.viewSize),
+            shortcut: AppAction.fitView,
+          ),
         ]),
         ToolGroup(l.groupShow, [
           ToolAction(
@@ -270,18 +338,21 @@ List<ToolGroup> toolGroups(
             label: l.rulers,
             selected: c.showRulers,
             onTap: c.toggleRulers,
+            shortcut: AppAction.toggleRulers,
           ),
           ToolAction(
             icon: SkIcon.snapGrid,
             label: l.showGrid,
             selected: c.showGrid,
             onTap: c.toggleShowGrid,
+            shortcut: AppAction.toggleShowGrid,
           ),
           ToolAction(
             icon: SkIcon.perspective,
             label: l.toolPerspective,
             selected: perspectiveOn,
-            onTap: perspectiveOn ? c.hidePerspective : c.showPerspective,
+            onTap: c.togglePerspective,
+            shortcut: AppAction.togglePerspective,
           ),
           if (panels) ...[
             ToolAction(
@@ -289,12 +360,14 @@ List<ToolGroup> toolGroups(
               label: l.leftPanel,
               selected: c.showLeftPanel,
               onTap: c.toggleLeftPanel,
+              shortcut: AppAction.toggleLeftPanel,
             ),
             ToolAction(
               icon: SkIcon.panelRight,
               label: l.rightPanel,
               selected: c.showRightPanel,
               onTap: c.toggleRightPanel,
+              shortcut: AppAction.toggleRightPanel,
             ),
           ],
         ]),
@@ -303,6 +376,7 @@ List<ToolGroup> toolGroups(
             icon: SkIcon.snapOptions,
             label: l.snapOptions,
             onTap: () => showSnapOptionsDialog(context, c),
+            shortcut: AppAction.snapOptions,
           ),
         ]),
       ];

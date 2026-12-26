@@ -1,9 +1,77 @@
 import 'package:flutter/material.dart';
 
+import '../app.dart';
+import '../core/shortcuts.dart';
 import '../core/theme.dart';
 import '../l10n/app_localizations.dart';
 import 'adaptive.dart';
 import 'sk_icons.dart';
+
+/// Dica com o nome do botão e, no computador, a tecla de atalho atual de
+/// [action]. Sem atalho, e nas telas de toque, mostra só o nome.
+class SkTooltip extends StatelessWidget {
+  const SkTooltip({super.key, required this.message, this.action, required this.child});
+
+  final String message;
+  final AppAction? action;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final action = this.action;
+    if (action == null || formFactor(context).touch) {
+      return Tooltip(message: message, child: child);
+    }
+    final shortcuts = AppScope.of(context).settings.shortcuts;
+    return ListenableBuilder(
+      listenable: shortcuts,
+      builder: (context, child) {
+        final combo = shortcuts.bindingsOf(action).firstOrNull;
+        if (combo == null) return Tooltip(message: message, child: child);
+        return Tooltip(
+          richMessage: TextSpan(
+            text: message,
+            children: [_KeySpan(combo.label, CadColors.of(context))],
+          ),
+          child: child,
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// A tecla dentro da dica, numa caixinha.
+class _KeySpan extends WidgetSpan {
+  _KeySpan(String label, CadColors c)
+      : super(
+          alignment: PlaceholderAlignment.middle,
+          child: Container(
+            margin: const EdgeInsets.only(left: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            decoration: BoxDecoration(
+              color: c.panel.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              label,
+              style: SkText.label.copyWith(
+                color: c.panel,
+                fontFamily: uiFont,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        );
+
+  /// O leitor de tela continua lendo só o nome do botão.
+  @override
+  void computeToPlainText(
+    StringBuffer buffer, {
+    bool includeSemanticsLabels = true,
+    bool includePlaceholders = true,
+  }) {}
+}
 
 /// Botão só com ícone. Marcado ([selected]) ganha o fundo e a borda de
 /// destaque; [chevron] mostra que ele abre um menu.
@@ -13,6 +81,7 @@ class SkIconButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onPressed,
+    this.action,
     this.selected = false,
     this.chevron = false,
     this.size,
@@ -23,6 +92,9 @@ class SkIconButton extends StatelessWidget {
   final SkIcon icon;
   final String tooltip;
   final VoidCallback? onPressed;
+
+  /// Ação cujo atalho aparece na dica, ao lado do nome.
+  final AppAction? action;
   final bool selected;
   final bool chevron;
 
@@ -35,8 +107,7 @@ class SkIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = CadColors.of(context);
     final side = size ?? UiMetrics.of(context).button;
-    return IconButton(
-      tooltip: tooltip,
+    final button = IconButton(
       onPressed: onPressed,
       isSelected: selected,
       iconSize: iconSize,
@@ -76,6 +147,7 @@ class SkIconButton extends StatelessWidget {
             )
           : SkIconView(icon),
     );
+    return SkTooltip(message: tooltip, action: action, child: button);
   }
 }
 

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart' show NumberFormat;
 
 import '../core/geometry.dart';
 import '../core/perspective.dart';
+import '../core/shortcuts.dart';
 import '../core/theme.dart';
 import '../core/units.dart';
 import '../l10n/app_localizations.dart';
@@ -117,8 +118,22 @@ List<(String, bool, VoidCallback)> _perspectiveSwitches(
 List<Widget> ribbonToolOptions(BuildContext context, EditorController c, EditorTab tab) {
   final l = AppLocalizations.of(context)!;
 
-  Widget choice(SkIcon icon, String label, bool selected, VoidCallback onTap) =>
-      _ActionButton(ToolAction(icon: icon, label: label, selected: selected, onTap: onTap));
+  Widget choice(
+    SkIcon icon,
+    String label,
+    bool selected,
+    VoidCallback onTap, {
+    AppAction? shortcut,
+  }) =>
+      _ActionButton(
+        ToolAction(
+          icon: icon,
+          label: label,
+          selected: selected,
+          onTap: onTap,
+          shortcut: shortcut,
+        ),
+      );
 
   switch (c.tool) {
     case Tool.arc:
@@ -176,7 +191,8 @@ List<Widget> ribbonToolOptions(BuildContext context, EditorController c, EditorT
       return [
         for (final kind in DimKind.values)
           choice(dimKindIcon(kind), dimKindLabel(l, kind), c.dimKind == kind,
-              () => c.setDimKind(kind)),
+              () => c.setDimKind(kind),
+              shortcut: dimShortcut(kind)),
       ];
     case Tool.move || Tool.copy || Tool.rotate || Tool.mirror || Tool.scale:
       return [
@@ -198,6 +214,7 @@ class _ActionButton extends StatelessWidget {
   Widget build(BuildContext context) => SkIconButton(
         icon: action.icon,
         tooltip: action.label,
+        action: action.shortcut,
         size: UiMetrics.of(context).toolButton,
         selected: action.selected,
         chevron: action.menu != null,

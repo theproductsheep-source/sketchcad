@@ -141,6 +141,17 @@ e aperte Enter: `line`, `rect`, `circle`, `arc`, `polyline`, `offset 20`, `dim`,
 abreviação e nomes em português e espanhol. A lista completa, com exemplos e atalhos, está na
 página **Comandos** da tela inicial (também em `?` na barra).
 
+### Atalhos de cotas, captura e exibição
+
+| Ação | Tecla |
+| --- | --- |
+| Cota alinhada, horizontal, vertical, raio, diâmetro, angular | Alt+1 a Alt+6 |
+| Captura em extremidades, médios, centros, interseções | Alt+E, Alt+M, Alt+C, Alt+I |
+| Ligar ou desligar o Snap / opções de snap | F3 / Shift+S |
+| Inserir / apagar vértice da polilinha | I / Shift+I |
+| Mostrar grade / perspectiva | F7 / Alt+P |
+| Painel da esquerda / da direita (computador) | Ctrl+1 / Ctrl+2 |
+
 ### Ferramentas por cliques
 
 - **Arco (A):** 3 pontos (início, ponto por onde passa, fim) ou, com `arc c`, centro, início e fim.
@@ -164,7 +175,7 @@ página **Comandos** da tela inicial (também em `?` na barra).
   próprio e, por enquanto, **não acompanha** o objeto medido se ele for movido.
 
 Os atalhos de teclado são configuráveis: **Atalhos de teclado**, na tela inicial ou nas
-configurações (no tablet e no celular, as configurações do editor ficam no menu Arquivo). Cada ação aceita vários atalhos, com aviso de conflito e botão para restaurar o padrão.
+configurações (no tablet e no celular, as configurações do editor ficam no menu Arquivo). Cada ação aceita vários atalhos, com aviso de conflito e botão para restaurar o padrão. No computador, ao passar o cursor num botão, a dica mostra o nome e a tecla atual.
 
 ## O que ainda não existe
 

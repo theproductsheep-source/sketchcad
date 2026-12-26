@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../core/exporters.dart';
+import '../core/geometry.dart';
 import '../core/library.dart';
 import '../core/settings.dart';
 import '../core/shortcuts.dart';
@@ -23,6 +24,7 @@ import 'editor_controller.dart';
 import 'left_panel.dart';
 import 'phone_layout.dart';
 import 'properties.dart';
+import 'snap_options.dart';
 import 'ribbon.dart';
 import 'rulers.dart';
 import 'status_bar.dart';
@@ -298,6 +300,40 @@ class _EditorPageState extends State<EditorPage> {
         c.toggleSnapPoints();
       case AppAction.toggleOrtho:
         c.toggleOrtho();
+      case AppAction.dimAligned:
+        c.setDimKind(DimKind.aligned);
+      case AppAction.dimHorizontal:
+        c.setDimKind(DimKind.horizontal);
+      case AppAction.dimVertical:
+        c.setDimKind(DimKind.vertical);
+      case AppAction.dimRadius:
+        c.setDimKind(DimKind.radius);
+      case AppAction.dimDiameter:
+        c.setDimKind(DimKind.diameter);
+      case AppAction.dimAngular:
+        c.setDimKind(DimKind.angular);
+      case AppAction.vertexInsert:
+        c.insertVertex();
+      case AppAction.vertexRemove:
+        c.removeVertex();
+      case AppAction.toggleShowGrid:
+        c.toggleShowGrid();
+      case AppAction.togglePerspective:
+        c.togglePerspective();
+      case AppAction.toggleLeftPanel:
+        c.toggleLeftPanel();
+      case AppAction.toggleRightPanel:
+        c.toggleRightPanel();
+      case AppAction.toggleEndpoint:
+        c.toggleSnapEndpoint();
+      case AppAction.toggleMidpoint:
+        c.toggleSnapMidpoint();
+      case AppAction.toggleCenter:
+        c.toggleSnapCenter();
+      case AppAction.toggleIntersection:
+        c.toggleSnapIntersection();
+      case AppAction.snapOptions:
+        showSnapOptionsDialog(context, c);
     }
   }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/shortcuts.dart';
 import '../core/theme.dart';
 import '../l10n/app_localizations.dart';
 import '../ui/adaptive.dart';
@@ -8,7 +9,13 @@ import '../ui/sk_icons.dart';
 import 'editor_controller.dart';
 
 /// Um tipo de ponto de captura, com o estado atual.
-typedef SnapOption = ({SkIcon icon, String label, bool on, VoidCallback toggle});
+typedef SnapOption = ({
+  SkIcon icon,
+  String label,
+  bool on,
+  VoidCallback toggle,
+  AppAction shortcut,
+});
 
 List<SnapOption> snapKinds(AppLocalizations l, EditorController c) => [
       (
@@ -16,24 +23,28 @@ List<SnapOption> snapKinds(AppLocalizations l, EditorController c) => [
         label: l.snapChipEndpoint,
         on: c.snapEndpoint,
         toggle: c.toggleSnapEndpoint,
+        shortcut: AppAction.toggleEndpoint,
       ),
       (
         icon: SkIcon.snapMid,
         label: l.snapChipMidpoint,
         on: c.snapMidpoint,
         toggle: c.toggleSnapMidpoint,
+        shortcut: AppAction.toggleMidpoint,
       ),
       (
         icon: SkIcon.snapCenter,
         label: l.snapChipCenter,
         on: c.snapCenter,
         toggle: c.toggleSnapCenter,
+        shortcut: AppAction.toggleCenter,
       ),
       (
         icon: SkIcon.snapInter,
         label: l.snapChipIntersection,
         on: c.snapIntersection,
         toggle: c.toggleSnapIntersection,
+        shortcut: AppAction.toggleIntersection,
       ),
     ];
 
