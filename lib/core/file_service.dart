@@ -5,13 +5,16 @@ import 'package:file_picker/file_picker.dart';
 
 /// Um arquivo escolhido pelo usuário.
 class PickedFile {
-  const PickedFile({required this.name, required this.bytes, this.path});
+  const PickedFile({required this.name, required this.bytes, this.path, this.modified});
 
   final String name;
   final Uint8List bytes;
 
   /// Caminho no disco, quando o sistema o informa (desktop).
   final String? path;
+
+  /// Última alteração do arquivo, quando o sistema informa o caminho.
+  final DateTime? modified;
 
   /// Extensão em minúsculas, sem o ponto ("skcad", "dxf").
   String get extension {
@@ -66,7 +69,13 @@ class SystemFileService implements FileService {
     final path = file.path;
     if (bytes == null && path != null) bytes = await File(path).readAsBytes();
     if (bytes == null) return null;
-    return PickedFile(name: file.name, bytes: bytes, path: canLinkFiles ? path : null);
+    if (!canLinkFiles || path == null) return PickedFile(name: file.name, bytes: bytes);
+    return PickedFile(
+      name: file.name,
+      bytes: bytes,
+      path: path,
+      modified: await File(path).lastModified(),
+    );
   }
 
   @override

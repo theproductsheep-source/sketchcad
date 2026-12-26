@@ -174,6 +174,15 @@ class SketchDocument {
     return SketchDocument.fromJson(json);
   }
 
+  /// O mesmo desenho, sem contar as identificações, que não aparecem.
+  bool sameContentAs(SketchDocument other) => _content(this) == _content(other);
+
+  static String _content(SketchDocument doc) => jsonEncode({
+        ...doc.toJson(),
+        'id': null,
+        'shapes': [for (final s in doc.shapes) s.toJson()..remove('id')],
+      });
+
   Map<String, dynamic> toJson() => {
         'version': formatVersion,
         'id': id,
