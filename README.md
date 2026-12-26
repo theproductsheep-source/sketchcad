@@ -205,6 +205,7 @@ configurações (no tablet e no celular, as configurações do editor ficam no m
 - **Desktop (Windows/Linux):** o desenho fica ligado ao arquivo `.skcad` escolhido; *Salvar*
   (Ctrl+S) regrava o mesmo arquivo e o salvamento automático também (menu Arquivo ou comando
   `autosave`). *Salvar como* é Ctrl+Shift+S; *Exportar* é Ctrl+E (ou `export png`).
+  Ao reabrir um arquivo diferente da versão guardada no app, o SketchCAD pergunta qual usar.
 - **Android:** o seletor do sistema não devolve um arquivo que o app possa regravar. Os arquivos
   são cópias: *Salvar* equivale a *Salvar como* e o salvamento automático vale só para a cópia
   guardada no app.

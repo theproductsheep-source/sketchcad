@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../core/document.dart';
+import '../core/file_service.dart' show PickedFile;
 import '../core/library.dart';
 import '../core/settings.dart';
 import '../core/theme.dart';
@@ -279,6 +280,46 @@ class LinkRow extends StatelessWidget {
 // ------------------------------------------------------------ Ações de um item
 
 enum _ItemAction { pin, rename, duplicate, delete }
+
+/// Pergunta qual versão abrir quando o arquivo [file] já está ligado ao
+/// desenho [item] e os dois estão diferentes. Verdadeiro para a do arquivo,
+/// falso para a do app e nulo se a pessoa desistir de abrir.
+Future<bool?> showReopenDialog(
+  BuildContext context, {
+  required RecentItem item,
+  required PickedFile file,
+}) =>
+    showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final l = AppLocalizations.of(context)!;
+        final locale = AppScope.of(context).settings.localeTag;
+        final modified = file.modified;
+        return SkDialog(
+          title: l.reopenTitle,
+          width: 440,
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(l.reopenUseFile),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l.reopenUseApp),
+            ),
+          ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l.reopenBody(file.name)),
+              const SizedBox(height: 12),
+              Text(l.reopenInApp(modifiedLabel(l, item.modified, locale))),
+              if (modified != null) Text(l.reopenInFile(modifiedLabel(l, modified, locale))),
+            ],
+          ),
+        );
+      },
+    );
 
 /// Menu "…" de um desenho, colado no botão de [context].
 Future<void> showItemActions(BuildContext context, RecentItem item) async {

@@ -343,6 +343,33 @@
     }
   },
   "fileOpenUnsupported": "Tipo de arquivo não suportado. Use .skcad ou .dxf.",
+  "reopenTitle": "Qual versão abrir?",
+  "reopenBody": "O desenho guardado no app está diferente do arquivo {name}. Se você usar o arquivo, a versão do app será substituída.",
+  "@reopenBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reopenInApp": "No app: {when}",
+  "@reopenInApp": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "reopenInFile": "No arquivo: {when}",
+  "@reopenInFile": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "reopenUseFile": "Usar o arquivo",
+  "reopenUseApp": "Usar a do app",
   "fileExported": "Exportado: {name}",
   "@fileExported": {
     "placeholders": {

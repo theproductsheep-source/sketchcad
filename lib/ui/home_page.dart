@@ -91,9 +91,19 @@ Future<void> _openFile(BuildContext context) async {
     switch (picked.extension) {
       case skcadExtension:
         final doc = decodeSkcad(utf8.decode(picked.bytes, allowMalformed: true), fallbackName: baseName);
-        final saved = scope.library.importDocument(doc, path: picked.path);
+        final path = picked.path;
+        final linked = path == null ? null : scope.library.itemByPath(path);
+        final inApp = linked == null ? null : scope.library.loadDocument(linked.id);
+        var useFile = true;
+        if (linked != null && inApp != null && !inApp.sameContentAs(doc)) {
+          if (!context.mounted) return;
+          final answer = await showReopenDialog(context, item: linked, file: picked);
+          if (answer == null) return;
+          useFile = answer;
+        }
+        final id = useFile ? scope.library.importDocument(doc, path: path).id : linked!.id;
         await navigator.push(
-          MaterialPageRoute<void>(builder: (_) => EditorPage(documentId: saved.id)),
+          MaterialPageRoute<void>(builder: (_) => EditorPage(documentId: id)),
         );
       case 'dxf':
         final result = importDxf(picked.bytes, name: baseName);
