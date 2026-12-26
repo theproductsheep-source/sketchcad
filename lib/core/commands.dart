@@ -1,4 +1,5 @@
 import 'shortcuts.dart';
+import 'text.dart';
 
 /// Grupos da página de comandos.
 enum CommandGroup { file, tools, draw, modify, dimension, view, snap }
@@ -74,7 +75,7 @@ class CommandDef {
 
   Iterable<String> get allNames => [name, if (abbr != null) abbr!, ...alt];
 
-  bool matches(String token) => allNames.any((n) => n == token);
+  bool matches(String token) => allNames.any((n) => _fold(n) == token);
 }
 
 /// A tabela única de comandos: a barra de comandos e a página "Comandos"
@@ -190,7 +191,7 @@ class ParsedCommand {
   }
 }
 
-String _fold(String s) => s.trim().toLowerCase();
+String _fold(String s) => stripAccents(s.trim().toLowerCase());
 
 /// Interpreta [input] ("line", "offset 20", "arc c"). Null se o primeiro
 /// termo não for um comando conhecido.
@@ -214,7 +215,7 @@ List<CommandDef> suggestCommands(String prefix, {int limit = 6}) {
   for (final def in commandTable) {
     if (def.matches(token)) {
       exact.add(def);
-    } else if (def.allNames.any((n) => n.startsWith(token))) {
+    } else if (def.allNames.any((n) => _fold(n).startsWith(token))) {
       starts.add(def);
     }
   }

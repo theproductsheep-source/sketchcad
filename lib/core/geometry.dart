@@ -291,28 +291,41 @@ Vec2? infiniteLineIntersection(Segment a, Segment b) {
 
 /// Pontos onde os contornos de [a] e [b] se cruzam.
 List<Vec2> shapeIntersections(Shape a, Shape b) {
-  final out = <Vec2>[];
-  for (final s in a.segments) {
-    for (final t in b.segments) {
-      final p = segmentIntersection(s.$1, s.$2, t.$1, t.$2);
-      if (p != null) out.add(p);
-    }
-  }
-  if (b is CircleShape) {
-    for (final s in a.segments) {
-      out.addAll(segmentCircleIntersections(s.$1, s.$2, b.center, b.radius));
-    }
-  }
-  if (a is CircleShape) {
-    for (final t in b.segments) {
-      out.addAll(segmentCircleIntersections(t.$1, t.$2, a.center, a.radius));
-    }
-  }
-  if (a is CircleShape && b is CircleShape) {
-    out.addAll(circleCircleIntersections(a.center, a.radius, b.center, b.radius));
-  }
-  return out;
+  final ca = _roundOf(a), cb = _roundOf(b);
+  final found = switch ((ca, cb)) {
+    (null, null) => [
+        for (final s in a.segments)
+          for (final t in b.segments)
+            if (segmentIntersection(s.$1, s.$2, t.$1, t.$2) case final p?) p,
+      ],
+    (null, final c?) => [
+        for (final s in a.segments) ...segmentCircleIntersections(s.$1, s.$2, c.$1, c.$2),
+      ],
+    (final c?, null) => [
+        for (final s in b.segments) ...segmentCircleIntersections(s.$1, s.$2, c.$1, c.$2),
+      ],
+    (final c?, final d?) => circleCircleIntersections(c.$1, c.$2, d.$1, d.$2),
+  };
+  return [for (final p in found) if (_onArc(a, p) && _onArc(b, p)) p];
 }
+
+/// Centro e raio do círculo ou do arco; nulo para os outros objetos.
+(Vec2, double)? _roundOf(Shape s) => switch (s) {
+      CircleShape c => (c.center, c.radius),
+      ArcShape a => (a.center, a.radius),
+      _ => null,
+    };
+
+/// [p], que está no círculo do arco [s], cai no trecho desenhado. Verdadeiro
+/// para os outros objetos.
+bool _onArc(Shape s, Vec2 p) =>
+    s is! ArcShape ||
+    s.containsAngle(angleOf(s.center, p)) ||
+    p.distanceTo(s.startPoint) < 1e-6 ||
+    p.distanceTo(s.endPoint) < 1e-6;
+
+/// Menor medida, em mm, que um objeto pode ter.
+const minShapeSize = 1e-6;
 
 /// Objeto desenhável. Imutável: editar significa criar uma cópia.
 sealed class Shape {
@@ -358,6 +371,15 @@ sealed class Shape {
 
   Shape onLayer(int layer) => copyWith(layer: layer);
   Shape withStyle(ShapeStyle style) => copyWith(style: style);
+
+  /// Sem comprimento, largura, altura ou raio: não aparece no desenho.
+  bool get isDegenerate => switch (this) {
+        LineShape s => s.length <= minShapeSize,
+        RectShape s => s.width <= minShapeSize || s.height <= minShapeSize,
+        CircleShape s => s.radius <= minShapeSize,
+        ArcShape s => s.radius <= minShapeSize,
+        _ => false,
+      };
 
   /// Verdadeiro se [p] está a até [tolerance] mm do contorno.
   bool hitTest(Vec2 p, double tolerance);
