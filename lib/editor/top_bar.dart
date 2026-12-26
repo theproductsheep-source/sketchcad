@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app.dart';
+import '../core/shortcuts.dart';
 import '../core/theme.dart';
 import '../l10n/app_localizations.dart';
 import '../ui/adaptive.dart';
@@ -202,16 +203,19 @@ class EditButtons extends StatelessWidget {
         SkIconButton(
           icon: SkIcon.undo,
           tooltip: l.undo,
+          action: AppAction.undo,
           onPressed: controller.canUndo ? controller.undo : null,
         ),
         SkIconButton(
           icon: SkIcon.redo,
           tooltip: l.redo,
+          action: AppAction.redo,
           onPressed: controller.canRedo ? controller.redo : null,
         ),
         SkIconButton(
           icon: SkIcon.delete,
           tooltip: l.deleteSelection,
+          action: AppAction.deleteSelection,
           onPressed: controller.selectionCount == 0 ? null : controller.deleteSelected,
         ),
         ...trailing,

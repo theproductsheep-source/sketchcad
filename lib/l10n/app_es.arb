@@ -96,6 +96,7 @@
   "height": "Alto",
   "deleteSelection": "Eliminar selección",
   "snapPoints": "Puntos",
+  "snapPointsTip": "Puntos de captura",
   "snapOptions": "Opciones de snap",
   "snapMidpoint": "Puntos medios",
   "snapCenter": "Centros",

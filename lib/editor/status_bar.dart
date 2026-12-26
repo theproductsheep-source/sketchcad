@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/shortcuts.dart';
 import '../core/theme.dart';
 import '../core/units.dart';
 import '../l10n/app_localizations.dart';
@@ -22,6 +23,9 @@ class EditorStatusBar extends StatelessWidget {
     final l = AppLocalizations.of(context)!;
     final touch = formFactor(context).touch;
     final height = touch ? 44.0 : 20.0;
+    // No toque, estes botões já têm o nome escrito e não precisam de dica.
+    Widget desktopTip(String message, AppAction action, Widget child) =>
+        touch ? child : SkTooltip(message: message, action: action, child: child);
 
     return Container(
       height: touch ? 48 : 28,
@@ -36,8 +40,9 @@ class EditorStatusBar extends StatelessWidget {
           final precision = Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Tooltip(
+              SkTooltip(
                 message: l.snapToGrid,
+                action: AppAction.toggleGrid,
                 child: SkToggle(
                   label: l.snapGrid,
                   selected: controller.snapGrid,
@@ -50,24 +55,32 @@ class EditorStatusBar extends StatelessWidget {
               // No computador abre a lista; no toque liga e desliga todos, e a
               // lista fica nas abas Anotar e Exibir.
               Builder(
-                builder: (context) => SkToggle(
-                  label: l.snap,
-                  selected: controller.snapPointsOn,
-                  chevron: !touch,
-                  onTap: touch
-                      ? controller.toggleSnapPoints
-                      : () => showSnapMenu(context, controller),
-                  height: height,
-                  padding: touch ? 12 : 8,
+                builder: (context) => desktopTip(
+                  l.snapPointsTip,
+                  AppAction.togglePoints,
+                  SkToggle(
+                    label: l.snap,
+                    selected: controller.snapPointsOn,
+                    chevron: !touch,
+                    onTap: touch
+                        ? controller.toggleSnapPoints
+                        : () => showSnapMenu(context, controller),
+                    height: height,
+                    padding: touch ? 12 : 8,
+                  ),
                 ),
               ),
               const SizedBox(width: 4),
-              SkToggle(
-                label: l.snapOrtho,
-                selected: controller.ortho,
-                onTap: controller.toggleOrtho,
-                height: height,
-                padding: touch ? 12 : 8,
+              desktopTip(
+                l.snapOrtho,
+                AppAction.toggleOrtho,
+                SkToggle(
+                  label: l.snapOrtho,
+                  selected: controller.ortho,
+                  onTap: controller.toggleOrtho,
+                  height: height,
+                  padding: touch ? 12 : 8,
+                ),
               ),
             ],
           );
@@ -184,9 +197,11 @@ class ZoomControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final icon = size > 40 ? 24.0 : 18.0;
-    SkIconButton button(SkIcon glyph, String tooltip, VoidCallback onTap) => SkIconButton(
+    SkIconButton button(SkIcon glyph, String tooltip, AppAction action, VoidCallback onTap) =>
+        SkIconButton(
           icon: glyph,
           tooltip: tooltip,
+          action: action,
           size: size,
           iconSize: icon,
           onPressed: onTap,
@@ -194,7 +209,7 @@ class ZoomControls extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        button(SkIcon.zoomOut, l.zoomOut, () => controller.zoomBy(0.8)),
+        button(SkIcon.zoomOut, l.zoomOut, AppAction.zoomOut, () => controller.zoomBy(0.8)),
         Tooltip(
           message: l.zoomLevel,
           child: SizedBox(
@@ -206,8 +221,8 @@ class ZoomControls extends StatelessWidget {
             ),
           ),
         ),
-        button(SkIcon.zoomIn, l.zoomIn, () => controller.zoomBy(1.25)),
-        button(SkIcon.fit, l.fitView, () => controller.fit(controller.viewSize)),
+        button(SkIcon.zoomIn, l.zoomIn, AppAction.zoomIn, () => controller.zoomBy(1.25)),
+        button(SkIcon.fit, l.fitView, AppAction.fitView, () => controller.fit(controller.viewSize)),
       ],
     );
   }

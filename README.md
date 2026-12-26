@@ -164,7 +164,7 @@ página **Comandos** da tela inicial (também em `?` na barra).
   próprio e, por enquanto, **não acompanha** o objeto medido se ele for movido.
 
 Os atalhos de teclado são configuráveis: **Atalhos de teclado**, na tela inicial ou nas
-configurações (no tablet e no celular, as configurações do editor ficam no menu Arquivo). Cada ação aceita vários atalhos, com aviso de conflito e botão para restaurar o padrão.
+configurações (no tablet e no celular, as configurações do editor ficam no menu Arquivo). Cada ação aceita vários atalhos, com aviso de conflito e botão para restaurar o padrão. No computador, ao passar o cursor num botão, a dica mostra o nome e a tecla atual.
 
 ## O que ainda não existe
 

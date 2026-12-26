@@ -37,7 +37,7 @@ Future<EditorController> openEditor(WidgetTester tester, Size size) async {
 }
 
 IconButton buttonOf(WidgetTester tester, String tooltip) => tester.widget<IconButton>(
-  find.ancestor(of: find.byTooltip(tooltip), matching: find.byType(IconButton)),
+  find.descendant(of: find.byTooltip(tooltip), matching: find.byType(IconButton)),
 );
 
 void main() {
