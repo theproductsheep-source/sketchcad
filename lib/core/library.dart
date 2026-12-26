@@ -85,7 +85,12 @@ class LibraryController extends ChangeNotifier {
     try {
       final list = jsonDecode(raw) as List;
       for (final e in list) {
-        _items.add(RecentItem.fromJson((e as Map).cast<String, dynamic>()));
+        // Um item estragado não pode levar os outros junto.
+        try {
+          _items.add(RecentItem.fromJson((e as Map).cast<String, dynamic>()));
+        } on Object {
+          continue;
+        }
       }
     } on Object {
       _items.clear();
@@ -133,10 +138,12 @@ class LibraryController extends ChangeNotifier {
     return null;
   }
 
-  /// Liga (ou desliga, com nulo) o desenho [id] a um arquivo em disco.
+  /// Liga (ou desliga, com nulo) o desenho [id] a um arquivo em disco. Cada
+  /// arquivo é de um desenho só: outro que usava o mesmo é desligado.
   void linkFile(String id, String? path) {
     final item = itemById(id);
     if (item == null || item.path == path) return;
+    if (path != null) itemByPath(path)?.path = null;
     item.path = path;
     _writeItems();
     notifyListeners();

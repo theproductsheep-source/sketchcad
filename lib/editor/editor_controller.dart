@@ -267,6 +267,10 @@ class EditorController extends ChangeNotifier {
 
   // Mover, copiar, girar, espelhar e escalar.
   Vec2? _xfBase;
+
+  /// Onde o cursor estava ao sair do desenho: a distância digitada na linha de
+  /// comando segue essa direção.
+  Vec2? _xfCursor;
   bool _xfPicking = false;
   String? _xfPendingValue;
   List<Shape> _clipboard = const [];
@@ -596,7 +600,13 @@ class EditorController extends ChangeNotifier {
     } else if (activeLayer > index) {
       activeLayer -= 1;
     }
+    // O que está copiado acompanha as camadas que mudaram de posição.
+    _clipboard = [
+      for (final s in _clipboard)
+        s.layer == index ? s.onLayer(activeLayer) : (s.layer > index ? s.onLayer(s.layer - 1) : s),
+    ];
     _dropMissingSelection();
+    _dropStalePending();
     _changed();
     return true;
   }
@@ -735,6 +745,7 @@ class EditorController extends ChangeNotifier {
   void setCursor(Vec2? world) {
     if (_anchor != null || _brushing) return; // durante o desenho, quem atualiza é updateDraw
     if (world == null) {
+      _xfCursor = cursor ?? _xfCursor;
       cursor = null;
       snapHit = null;
       snapKind = null;
@@ -815,7 +826,7 @@ class EditorController extends ChangeNotifier {
   void updateDraw(Vec2 world) {
     final anchor = _anchor;
     if (anchor == null) return;
-    final p = snapPoint(world, from: anchor);
+    final p = snapPoint(world, from: _tool == Tool.rect ? null : anchor);
     cursor = p;
     draft = _build(anchor, p);
     notifyListeners();
@@ -859,6 +870,7 @@ class EditorController extends ChangeNotifier {
     _lastClickAt = null;
     offsetError = null;
     _xfBase = null;
+    _xfCursor = null;
     _xfPendingValue = null;
     transformPreview = const [];
     if (_tool.isClickTool) draft = null;
@@ -989,7 +1001,12 @@ class EditorController extends ChangeNotifier {
 
   /// Ponto de onde o próximo clique parte, para o ortogonal e a trava da
   /// perspectiva. O retângulo não tem: preso a um eixo, ele ficaria sem altura.
-  Vec2? get _clickFrom => _pts.isEmpty || _tool == Tool.rect ? null : _pts.last;
+  /// A cota também não: ela mede os pontos clicados, em qualquer direção.
+  Vec2? get _clickFrom {
+    if (_pts.isEmpty || _tool == Tool.rect || _tool == Tool.dim) return null;
+    // No arco pelo centro, os dois lados saem do centro.
+    return _tool == Tool.arc && arcByCenter ? _pts.first : _pts.last;
+  }
 
   /// Clique da ferramenta ativa.
   void clickAt(Vec2 world) {
@@ -1001,12 +1018,13 @@ class EditorController extends ChangeNotifier {
         final p = cursor = snapPoint(world, from: _clickFrom);
         _clickDraw(p);
       case Tool.arc:
-        _clickArc(snapPoint(world, from: _clickFrom));
+        _clickArc(cursor = snapPoint(world, from: _clickFrom));
       case Tool.polyline:
-        _clickPolyline(snapPoint(world, from: _clickFrom));
+        _clickPolyline(cursor = snapPoint(world, from: _clickFrom));
       case Tool.offset:
         _clickOffset(world);
       case Tool.dim:
+        if (_dimUsesPoint) cursor = snapPoint(world);
         _clickDim(world);
       case Tool.move || Tool.copy || Tool.rotate || Tool.mirror || Tool.scale:
         _clickTransform(world);
@@ -1037,7 +1055,6 @@ class EditorController extends ChangeNotifier {
       if (_chainIds.isNotEmpty) _clearPending();
       return;
     }
-    _draftId = newId();
     if (_tool == Tool.line) {
       _pts.add(p);
       _chainIds.add(shape.id);
@@ -1179,6 +1196,13 @@ class EditorController extends ChangeNotifier {
     final seg = best;
     return seg == null ? null : (seg, world);
   }
+
+  /// O próximo clique da cota marca um ponto (e não escolhe um objeto).
+  bool get _dimUsesPoint => switch (dimKind) {
+        DimKind.aligned || DimKind.horizontal || DimKind.vertical => true,
+        DimKind.radius || DimKind.diameter => _pickShape != null,
+        DimKind.angular => _segB != null,
+      };
 
   void _clickDim(Vec2 world) {
     switch (dimKind) {
@@ -1585,6 +1609,7 @@ class EditorController extends ChangeNotifier {
     }
     if (_selection.isEmpty) {
       _xfPicking = true;
+      _xfBase = null;
       return;
     }
     final base = _xfBase;
@@ -1691,7 +1716,7 @@ class EditorController extends ChangeNotifier {
         } else {
           final d = LengthUnit.parseNumber(v);
           if (d == null) break;
-          final c = cursor;
+          final c = cursor ?? _xfCursor;
           final dir = c == null || c.distanceTo(base) < 1e-9 ? 0.0 : angleOf(base, c);
           t = Transform2D.translate(pointOnCircle(Vec2(0, 0), unit.toMm(d), dir));
         }
@@ -1781,7 +1806,11 @@ class EditorController extends ChangeNotifier {
   void _placePaste(Vec2 at) {
     if (_clipboard.isEmpty) return;
     final t = _pasteTransform(at);
-    final out = [for (final s in _clipboard) _cloneShape(s, t)];
+    final out = [
+      for (final s in _clipboard)
+        // A camada pode ter sumido ao desfazer a criação dela.
+        _cloneShape(s.layer < document.layerCount ? s : s.onLayer(activeLayer), t),
+    ];
     _pushUndo();
     document.shapes = [...document.shapes, ...out];
     _selection = {for (final s in out) s.id};
@@ -2002,6 +2031,7 @@ class EditorController extends ChangeNotifier {
   void addShape(Shape shape, {bool select = true}) {
     _pushUndo();
     document.shapes = [...document.shapes, shape];
+    _draftId = newId(); // o próximo objeto não pode repetir a identificação
     _selection = select ? {shape.id} : {};
     _vertexIndex = null;
     _changed();
@@ -2022,6 +2052,7 @@ class EditorController extends ChangeNotifier {
     _pushUndo();
     document.shapes = document.shapes.where((s) => !_selection.contains(s.id)).toList();
     _selection = {};
+    _dropStalePending();
     _changed();
   }
 
@@ -2195,9 +2226,13 @@ class EditorController extends ChangeNotifier {
     if (orig != null) from = handle == 0 ? orig.b : orig.a;
     final p = snapPoint(world, from: from);
     cursor = p;
-    _moved = true;
 
     if (orig != null && handle == 2) {
+      if (p.distanceTo(orig.a) < minShapeSize || p.distanceTo(orig.b) < minShapeSize) {
+        notifyListeners();
+        return;
+      }
+      _moved = true;
       final tailId = _dragTailId ??= newId();
       final head = orig.withPoints(orig.a, p);
       final tail = LineShape(id: tailId, layer: orig.layer, style: orig.style, a: p, b: orig.b);
@@ -2224,14 +2259,14 @@ class EditorController extends ChangeNotifier {
         _vertexShapeId = id;
         _vertexIndex = segment + 1;
       }
-      final moveIndex = _dragHandle!;
-      document.shapes = [
-        for (final s in document.shapes)
-          if (s.id != id)
-            s
-          else
-            (base ?? s).moveHandle(moveIndex, p),
-      ];
+      final edited = (base ?? shapeById(id)!).moveHandle(_dragHandle!, p);
+      // Sobre o próprio centro ou o canto oposto o objeto sumiria.
+      if (edited.isDegenerate) {
+        notifyListeners();
+        return;
+      }
+      _moved = true;
+      document.shapes = [for (final s in document.shapes) s.id == id ? edited : s];
     }
     _changed();
   }
@@ -2310,8 +2345,9 @@ class EditorController extends ChangeNotifier {
     while (_chainIds.isNotEmpty && shapeById(_chainIds.last) == null) {
       _chainIds.removeLast();
       _pts.removeLast();
-      _updatePreview();
     }
+    _dropStalePending();
+    _updatePreview();
     _changed();
   }
 
@@ -2320,6 +2356,8 @@ class EditorController extends ChangeNotifier {
     finishLine();
     _undoStack.add(_snapshot());
     _restore(_redoStack.removeLast());
+    _dropStalePending();
+    _updatePreview();
     _changed();
   }
 
@@ -2334,6 +2372,27 @@ class EditorController extends ChangeNotifier {
       for (final id in _selection)
         if (shapeById(id) != null) id,
     };
+  }
+
+  /// Larga o que a operação em andamento já tinha escolhido e não existe mais
+  /// (apagado, desfeito ou de uma camada excluída).
+  void _dropStalePending() {
+    final picked = _pickShape;
+    if (picked != null) {
+      _pickShape = shapeById(picked.id);
+      if (_pickShape == null) draft = null;
+    }
+    bool gone(Segment? seg) =>
+        seg != null && !document.shapes.any((s) => s is! DimensionShape && s.segments.contains(seg));
+    if (gone(_segA) || gone(_segB)) {
+      _segA = _segB = _clickA = _clickB = null;
+      draft = null;
+    }
+    if (_tool.isTransform && _selection.isEmpty) {
+      _xfPicking = true;
+      _xfBase = null;
+      transformPreview = const [];
+    }
   }
 
   void _dropHiddenSelection() {

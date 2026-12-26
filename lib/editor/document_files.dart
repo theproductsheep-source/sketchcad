@@ -51,7 +51,11 @@ class DocumentFiles extends ChangeNotifier {
   String? _path;
   bool _unsaved = false;
   Timer? _timer;
-  bool _busy = false;
+  Future<void>? _writing;
+  bool _disposed = false;
+
+  /// Conta as mudanças do desenho, para saber se houve alguma durante uma gravação.
+  int _revision = 0;
 
   /// Caminho do arquivo ligado ao desenho, ou nulo.
   String? get path => _path;
@@ -71,8 +75,14 @@ class DocumentFiles extends ChangeNotifier {
   void documentChanged() {
     if (_path == null) return;
     _unsaved = true;
+    _revision++;
     notifyListeners();
+    _scheduleAutosave();
+  }
+
+  void _scheduleAutosave() {
     _timer?.cancel();
+    if (_disposed || !unsavedToFile) return;
     if (settings.autosave && files.canLinkFiles) {
       _timer = Timer(autosaveDelay, () => _writeLinked(silent: true));
     }
@@ -80,19 +90,26 @@ class DocumentFiles extends ChangeNotifier {
 
   Uint8List _bytes() => Uint8List.fromList(utf8.encode(encodeSkcad(controller.document)));
 
+  /// Grava no arquivo ligado, depois da gravação que estiver em andamento.
   Future<void> _writeLinked({required bool silent}) async {
+    while (_writing != null) {
+      await _writing;
+    }
     final path = _path;
-    if (path == null || _busy) return;
-    _busy = true;
+    if (path == null || _disposed) return;
+    final revision = _revision;
     try {
-      await files.writeFile(path, _bytes());
-      _unsaved = false;
+      final writing = files.writeFile(path, _bytes());
+      _writing = writing.catchError((Object _) {});
+      await writing;
+      if (_disposed) return;
+      _unsaved = _revision != revision;
       notifyListeners();
       if (!silent) onEvent(FileEvent.saved, fileName);
     } on Object catch (e) {
-      onEvent(FileEvent.saveFailed, '$e');
+      if (!_disposed) onEvent(FileEvent.saveFailed, '$e');
     } finally {
-      _busy = false;
+      _writing = null;
     }
   }
 
@@ -110,6 +127,7 @@ class DocumentFiles extends ChangeNotifier {
   Future<void> saveAs() async {
     _timer?.cancel();
     final doc = controller.document;
+    final revision = _revision;
     try {
       final chosen = await files.pickSave(
         fileName: '${_safeName(doc.name)}.$skcadExtension',
@@ -121,11 +139,15 @@ class DocumentFiles extends ChangeNotifier {
         _path = chosen;
         library.linkFile(doc.id, chosen);
       }
-      _unsaved = false;
+      if (_disposed) return;
+      _unsaved = _revision != revision;
       notifyListeners();
       onEvent(FileEvent.saved, chosen.split(RegExp(r'[\\/]')).last);
     } on Object catch (e) {
-      onEvent(FileEvent.saveFailed, '$e');
+      if (!_disposed) onEvent(FileEvent.saveFailed, '$e');
+    } finally {
+      // Se a pessoa cancelou, o arquivo de antes ainda espera as mudanças.
+      _scheduleAutosave();
     }
   }
 
@@ -175,9 +197,16 @@ class DocumentFiles extends ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
+    _disposed = true;
     if (_unsaved && _path != null && settings.autosave && files.canLinkFiles) {
       // Última gravação ao sair do editor; erros aqui não têm onde aparecer.
-      unawaited(files.writeFile(_path!, _bytes()).catchError((Object _) {}));
+      final path = _path!;
+      final bytes = _bytes();
+      final writing = _writing;
+      final last = writing == null
+          ? files.writeFile(path, bytes)
+          : writing.then((_) => files.writeFile(path, bytes));
+      unawaited(last.catchError((Object _) {}));
     }
     super.dispose();
   }

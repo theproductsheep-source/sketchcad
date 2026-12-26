@@ -65,7 +65,7 @@
   "helpTitle": "Ajuda rápida",
   "helpTouch": "Dois dedos: zoom e mover",
   "helpPen": "Um dedo ou caneta: desenhar",
-  "helpMouse": "Mouse: roda para zoom e ferramenta Mover para navegar",
+  "helpMouse": "Mouse: roda para zoom e ferramenta Mover vista para navegar",
   "helpUndo": "Ctrl ou Cmd + Z: desfazer",
   "close": "Fechar",
   "back": "Voltar",

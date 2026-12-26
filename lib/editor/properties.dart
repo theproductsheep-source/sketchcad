@@ -59,7 +59,9 @@ List<GeometryField> geometryFields(
           onCommit: (text) {
             final value = unit.parse(text, locale);
             if (value == null) return false;
-            controller.updateShape(rebuild(value));
+            final edited = rebuild(value);
+            if (edited.isDegenerate) return false;
+            controller.updateShape(edited);
             return true;
           },
         ),

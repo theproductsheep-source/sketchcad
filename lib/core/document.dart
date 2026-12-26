@@ -197,15 +197,22 @@ class SketchDocument {
         layers.add(Layer.fromJson(item.cast<String, dynamic>()));
       }
     }
+    // Versões antigas repetiam a identificação das cotas: apagar uma apagava a
+    // outra. Aqui cada objeto volta a ter a sua.
+    final seen = <String>{};
+    final shapes = <Shape>[];
+    for (final e in (json['shapes'] as List?) ?? const []) {
+      final data = (e as Map).cast<String, dynamic>();
+      final shape = Shape.fromJson(data);
+      shapes.add(seen.add(shape.id) ? shape : Shape.fromJson({...data, 'id': newId()}));
+    }
     return SketchDocument(
       id: json['id'] as String,
       name: json['name'] as String,
       unit: LengthUnit.fromName(json['unit'] as String?),
       page: PageSize.fromName(json['page'] as String?),
       layers: layers,
-      shapes: ((json['shapes'] as List?) ?? const [])
-          .map((e) => Shape.fromJson((e as Map).cast<String, dynamic>()))
-          .toList(),
+      shapes: shapes,
       perspective: json['persp'] is Map
           ? PerspectiveGrid.fromJson((json['persp'] as Map).cast<String, dynamic>())
           : null,

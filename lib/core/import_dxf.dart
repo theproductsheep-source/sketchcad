@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'document.dart';
+import 'exporters.dart' show dxfUnitComment;
 import 'geometry.dart';
 import 'units.dart';
 
@@ -39,6 +40,15 @@ class _Group {
   final String value;
 }
 
+/// UTF-8 ou, nos arquivos antigos do Windows, Latin-1.
+String _decodeText(Uint8List bytes) {
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return latin1.decode(bytes);
+  }
+}
+
 /// Lê um DXF de texto (qualquer versão) e traz linha, círculo, arco e
 /// polilinha, com as camadas. Textos, blocos, hachuras, cotas e curvas
 /// complexas são contados em [DxfImportResult.skipped].
@@ -46,13 +56,15 @@ DxfImportResult importDxf(Uint8List bytes, {String name = 'dxf'}) {
   if (bytes.length >= 22 && utf8.decode(bytes.sublist(0, 22), allowMalformed: true).startsWith('AutoCAD Binary DXF')) {
     throw const DxfException('DXF binário não é suportado. Salve o arquivo como DXF de texto (ASCII).');
   }
-  final text = utf8.decode(bytes, allowMalformed: true);
-  final lines = const LineSplitter().convert(text);
+  final lines = const LineSplitter().convert(_decodeText(bytes));
   final groups = <_Group>[];
   for (var i = 0; i + 1 < lines.length; i += 2) {
     final code = int.tryParse(lines[i].trim());
+    if (code == null && lines.skip(i).every((s) => s.trim().isEmpty)) break;
     if (code == null) throw const DxfException('O arquivo não parece um DXF de texto válido.');
-    groups.add(_Group(code, lines[i + 1].trim()));
+    final value = lines[i + 1].trim();
+    if (code == 0 && value == 'EOF') break; // o que vem depois não é do desenho
+    groups.add(_Group(code, value));
   }
   if (groups.isEmpty) throw const DxfException('O arquivo DXF está vazio.');
 
@@ -63,6 +75,11 @@ DxfImportResult importDxf(Uint8List bytes, {String name = 'dxf'}) {
       insUnits = int.tryParse(groups[i + 1].value) ?? 4;
       break;
     }
+  }
+  // Os arquivos exportados pelo SketchCAD guardam a unidade num comentário.
+  for (final g in groups.take(5)) {
+    if (g.code != 999 || !g.value.startsWith(dxfUnitComment)) continue;
+    insUnits = switch (g.value.substring(dxfUnitComment.length)) { 'cm' => 5, 'm' => 6, _ => 4 };
   }
   final (factor, unit) = switch (insUnits) {
     1 => (25.4, LengthUnit.mm),
@@ -105,7 +122,7 @@ DxfImportResult importDxf(Uint8List bytes, {String name = 'dxf'}) {
 
   final layerIndex = <String, int>{};
   final layers = <Layer>[];
-  int layerFor(String layerKey) => layerIndex.putIfAbsent(layerKey, () {
+  int layerFor(String layerKey) => layerIndex.putIfAbsent(layerKey.toUpperCase(), () {
         layers.add(Layer(name: layerKey == '0' ? null : layerKey));
         return layers.length - 1;
       });
@@ -207,9 +224,11 @@ DxfImportResult importDxf(Uint8List bytes, {String name = 'dxf'}) {
         }
         final layer = layerName(g);
         var j = i + 1;
+        var bulge = false;
         while (j < entities.length && entities[j].$1 == 'VERTEX') {
           final vx = val(entities[j].$2, 10), vy = val(entities[j].$2, 20);
           if (vx != null && vy != null) pts.add(pt(vx, vy));
+          if ((val(entities[j].$2, 42) ?? 0).abs() > 1e-9) bulge = true;
           j++;
         }
         if (j < entities.length && entities[j].$1 == 'SEQEND') j++;
@@ -218,6 +237,7 @@ DxfImportResult importDxf(Uint8List bytes, {String name = 'dxf'}) {
           skip('POLYLINE');
           break;
         }
+        if (bulge) skip('bulge');
         shapes.add(PolylineShape(
           id: newId(),
           layer: layerFor(layer),
